@@ -1,0 +1,255 @@
+package com.example.data.local
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.data.local.dao.CreatorDao
+import com.example.data.local.entity.IdeaEntity
+import com.example.data.local.entity.NoteEntity
+import com.example.data.local.entity.ResearchEntity
+import com.example.data.local.entity.ResourceEntity
+import com.example.data.local.entity.ScriptEntity
+import com.example.data.local.entity.TaskEntity
+import com.example.data.local.entity.ThumbnailPlanEntity
+import com.example.data.local.entity.TitleBankEntity
+import com.example.data.local.entity.VideoProjectEntity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+@Database(
+    entities = [
+        NoteEntity::class,
+        TitleBankEntity::class,
+        IdeaEntity::class,
+        ScriptEntity::class,
+        ResearchEntity::class,
+        ThumbnailPlanEntity::class,
+        VideoProjectEntity::class,
+        TaskEntity::class,
+        ResourceEntity::class
+    ],
+    version = 1,
+    exportSchema = false
+)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun creatorDao(): CreatorDao
+
+    companion object {
+        @Volatile
+        private var INSTANCE: AppDatabase? = null
+
+        fun getInstance(context: Context): AppDatabase {
+            return INSTANCE ?: synchronized(this) {
+                val instance = Room.databaseBuilder(
+                    context.applicationContext,
+                    AppDatabase::class.java,
+                    "creator_notes_studio.db"
+                )
+                    .addCallback(object : Callback() {
+                        override fun onCreate(db: SupportSQLiteDatabase) {
+                            super.onCreate(db)
+                            // Populate initial creator starter data
+                            CoroutineScope(Dispatchers.IO).launch {
+                                populateInitialData(getInstance(context).creatorDao())
+                            }
+                        }
+                    })
+                    .fallbackToDestructiveMigration()
+                    .build()
+                INSTANCE = instance
+                instance
+            }
+        }
+
+        private suspend fun populateInitialData(dao: CreatorDao) {
+            val now = System.currentTimeMillis()
+
+            // Seed Notes
+            dao.insertNote(
+                NoteEntity(
+                    title = "YouTube CTR & Retention Blueprint",
+                    content = "1. First 5 seconds: No intro logo, go straight to the payoff/hook.\n2. Pattern interrupt every 20-30 seconds (sound effect, zoom-in, B-roll).\n3. Keep thumbnail contrast high with maximum 3 words of text.\n4. End screen placement in the last 20 seconds with verbal bridge.",
+                    folder = "YouTube",
+                    tags = "CTR, Retention, Growth",
+                    colorHex = "#1E3A8A",
+                    isPinned = true,
+                    isFavorite = true,
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
+
+            dao.insertNote(
+                NoteEntity(
+                    title = "AtoPlay & Multi-Platform Strategy",
+                    content = "Repurpose long-form YouTube tutorials into 3-5 minute condensed highlights for AtoPlay and regional platforms. Include platform-specific CTAs.",
+                    folder = "AtoPlay",
+                    tags = "MultiPlatform, Repurposing",
+                    colorHex = "#581C87",
+                    isPinned = false,
+                    isFavorite = false,
+                    createdAt = now - 3600000,
+                    updatedAt = now - 3600000
+                )
+            )
+
+            // Seed Titles
+            dao.insertTitle(
+                TitleBankEntity(
+                    videoTitle = "I Built a Full Studio App with Gemini in 24 Hours",
+                    alternativeTitles = "Building My Dream Creator App From Scratch\nWhy I Stopped Using Notion for Video Planning\nThe Ultimate Android Creator Setup",
+                    description = "In this video, I walk through how I designed and built Creator Notes Studio—an all-in-one productivity workflow for YouTubers and video editors. Learn the tech stack, prompt engineering techniques, and lessons learned.",
+                    hashtags = "#ContentCreator #AndroidDev #GeminiAI #IndieHacker",
+                    seoTags = "creator notes, youtube workflow, android studio app, video production tracker, script writer app",
+                    keywords = "creator workflow, video planner, script writing",
+                    platform = "YouTube",
+                    category = "Tech & Tools",
+                    status = "Ready",
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
+
+            // Seed Ideas
+            dao.insertIdea(
+                IdeaEntity(
+                    title = "Top 10 Creator Tools You Didn't Know Existed",
+                    description = "Showcase hidden gems for audio cleaning, thumbnail color grading, video teleprompting, and tag research.",
+                    platform = "YouTube",
+                    category = "Tools & Reviews",
+                    targetAudience = "Aspiring YouTubers & Podcasters",
+                    priority = "High",
+                    potentialValue = "High viral potential / high search volume",
+                    researchNotes = "Compare free alternatives to expensive subscription software.",
+                    referenceLinks = "https://youtube.com",
+                    status = "In Progress",
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
+
+            // Seed Script
+            dao.insertScript(
+                ScriptEntity(
+                    videoTitle = "How to Double Your Video Output Without Burning Out",
+                    hook = "What if I told you the top creators don't work twice as hard—they just use a batching system that takes 2 hours on Sunday?",
+                    introduction = "Welcome back to the channel. Today we're breaking down the Creator Batching System that turned my content schedule from chaotic to consistent.",
+                    mainContent = "Step 1: Idea Brainstorming (30 minutes)\nStep 2: Bullet-point Scripting (45 minutes)\nStep 3: Studio Prep & Audio Check (15 minutes)\nStep 4: Rapid Batch Recording (60 minutes)",
+                    importantPoints = "- Never write full scripts verbatim unless it's a technical demo.\n- Use conversational bullet points.\n- Record B-roll immediately after A-roll.",
+                    conclusion = "Batching saved my channel and my sanity. Start this Sunday with just two videos.",
+                    callToAction = "Hit subscribe and download my free Creator Notes checklist linked below!",
+                    thumbnailText = "STOP BURNING OUT",
+                    targetDuration = "8 mins",
+                    platform = "YouTube",
+                    category = "Productivity",
+                    status = "Draft",
+                    language = "English",
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
+
+            // Seed Research
+            dao.insertResearch(
+                ResearchEntity(
+                    creatorName = "Ali Abdaal",
+                    channelName = "Ali Abdaal",
+                    channelUrl = "https://youtube.com/@aliabdaal",
+                    videoUrl = "https://youtube.com",
+                    videoTitle = "How I Plan My Week",
+                    thumbnailRefUrl = "",
+                    researchDate = "2026-11-01",
+                    whatILearned = "High lighting, clear visual props, and casual delivery make productivity advice feel achievable.",
+                    strongPoints = "Clean chapter timestamps, animated b-roll diagrams, relatable personal anecdotes.",
+                    weakPoints = "Can feel lengthy in the middle segment.",
+                    opportunities = "Create a faster, 5-minute actionable version specifically tailored for mobile-first creators.",
+                    observations = "Strong audience retention during screen recordings.",
+                    createdAt = now
+                )
+            )
+
+            // Seed Thumbnail Plan
+            dao.insertThumbnailPlan(
+                ThumbnailPlanEntity(
+                    videoTitle = "How to Double Your Video Output Without Burning Out",
+                    thumbnailText = "2X OUTPUT",
+                    designConcept = "Split screen comparison: Tired chaotic creator vs relaxed smiling creator in clean studio.",
+                    backgroundIdea = "Deep navy gradient with subtle purple ambient rim light.",
+                    facialExpressionIdea = "Shocked / confident side by side.",
+                    colorCombination = "Electric Yellow text with Neon Purple rim glow.",
+                    referenceUrl = "",
+                    designStatus = "In Progress",
+                    createdAt = now
+                )
+            )
+
+            // Seed Video Project (Production Tracker)
+            dao.insertVideoProject(
+                VideoProjectEntity(
+                    title = "Top 10 Creator Tools You Didn't Know Existed",
+                    platform = "YouTube",
+                    category = "Tools & Reviews",
+                    currentStage = 3, // Title Ready
+                    scheduledDate = now + (86400000L * 3), // 3 days from now
+                    status = "Scheduled",
+                    notes = "Reach out to tool developers for demo accounts.",
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
+
+            // Seed Tasks
+            dao.insertTask(
+                TaskEntity(
+                    title = "Design thumbnail draft for Tools video",
+                    description = "Render 3 color variations in Photoshop or Canva",
+                    priority = "High",
+                    dueDate = now + 86400000L,
+                    category = "Thumbnail",
+                    isCompleted = false,
+                    createdAt = now
+                )
+            )
+
+            dao.insertTask(
+                TaskEntity(
+                    title = "Record voiceover for Script B-roll",
+                    description = "Ensure pop filter is adjusted and room acoustics checked",
+                    priority = "Medium",
+                    dueDate = now + (86400000L * 2),
+                    category = "Recording",
+                    isCompleted = false,
+                    createdAt = now
+                )
+            )
+
+            // Seed Resources
+            dao.insertResource(
+                ResourceEntity(
+                    title = "YouTube Monetization Policy Guidelines",
+                    category = "Platform Policies",
+                    description = "Official advertiser-friendly content guidelines and copyright strike policies.",
+                    url = "https://support.google.com/youtube/answer/1311392",
+                    tags = "Monetization, Policy, Copyright",
+                    isPinned = true,
+                    createdAt = now
+                )
+            )
+
+            dao.insertResource(
+                ResourceEntity(
+                    title = "Creator Studio Audio Library",
+                    category = "Creator Tools",
+                    description = "Royalty-free music and sound effects for video creators.",
+                    url = "https://studio.youtube.com",
+                    tags = "Music, SFX, Free",
+                    isPinned = true,
+                    createdAt = now
+                )
+            )
+        }
+    }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Creator Notes Studio",
+  "description": "Your Personal Content Creation Workspace for notes, video ideas, scripts, titles, schedules, and AI creator assistance.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
