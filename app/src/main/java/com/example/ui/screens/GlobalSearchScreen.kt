@@ -1,47 +1,34 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Title
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.AccentCyan
-import com.example.ui.theme.AccentPink
-import com.example.ui.theme.PrimaryPurple
-import com.example.ui.theme.SecondaryBlue
+import com.example.ui.components.StudioBadge
+import com.example.ui.components.StudioCard
+import com.example.ui.components.StudioEmptyState
+import com.example.ui.components.StudioSearchField
+import com.example.ui.theme.StudioSpacing
+import com.example.ui.theme.StudioTheme
 import com.example.ui.viewmodel.CreatorViewModel
 
 @Composable
@@ -49,6 +36,7 @@ fun GlobalSearchScreen(
     viewModel: CreatorViewModel,
     onNavigate: (String) -> Unit
 ) {
+    val colors = StudioTheme.colors
     val query by viewModel.searchQuery.collectAsState()
     val results by viewModel.searchResults.collectAsState()
 
@@ -57,132 +45,117 @@ fun GlobalSearchScreen(
             .fillMaxSize()
             .testTag("global_search_screen")
     ) {
-        OutlinedTextField(
+        StudioSearchField(
             value = query,
             onValueChange = { viewModel.setSearchQuery(it) },
-            placeholder = { Text("Search everything across Creator Studio...") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { viewModel.setSearchQuery("") }) {
-                        Icon(Icons.Default.Clear, contentDescription = "Clear")
-                    }
-                }
-            },
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            singleLine = true
+            placeholder = "Search everything across Creator Studio...",
+            modifier = Modifier.padding(StudioSpacing.lg)
         )
 
         if (query.isBlank()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(32.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        Icons.Default.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(48.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "Global Studio Search",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Type any keyword to search notes, video ideas, titles, scripts, and tasks.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+            StudioEmptyState(
+                icon = Icons.Rounded.Search,
+                title = "Global Studio Search",
+                subtitle = "Type any keyword to search notes, video ideas, titles, scripts, projects, research, thumbnails, and tasks."
+            )
         } else if (results.totalCount == 0) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(32.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "No results found for '$query'",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            StudioEmptyState(
+                icon = Icons.Rounded.SearchOff,
+                title = "No results found",
+                subtitle = "No matching records were found for '$query'."
+            )
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                contentPadding = PaddingValues(horizontal = StudioSpacing.lg, vertical = StudioSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(StudioSpacing.sm)
             ) {
-                item {
+                item(key = "header_count") {
                     Text(
                         text = "Found ${results.totalCount} matching items",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.primary,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(bottom = 4.dp)
                     )
                 }
 
-                // Notes
-                items(results.notes) { note ->
+                items(results.notes, key = { "note_${it.id}" }) { note ->
                     SearchItemCard(
                         category = "Note: ${note.folder}",
                         title = note.title,
                         subtitle = note.content,
-                        badgeColor = PrimaryPurple,
+                        badgeColor = colors.primary,
                         onClick = { onNavigate("notes") }
                     )
                 }
 
-                // Ideas
-                items(results.ideas) { idea ->
+                items(results.ideas, key = { "idea_${it.id}" }) { idea ->
                     SearchItemCard(
                         category = "Idea Bank",
                         title = idea.title,
                         subtitle = idea.description,
-                        badgeColor = SecondaryBlue,
+                        badgeColor = colors.secondary,
                         onClick = { onNavigate("ideas") }
                     )
                 }
 
-                // Titles
-                items(results.titles) { titleItem ->
+                items(results.titles, key = { "title_${it.id}" }) { titleItem ->
                     SearchItemCard(
                         category = "Title Bank",
                         title = titleItem.videoTitle,
                         subtitle = titleItem.description,
-                        badgeColor = AccentCyan,
+                        badgeColor = colors.cyan,
                         onClick = { onNavigate("titles") }
                     )
                 }
 
-                // Scripts
-                items(results.scripts) { script ->
+                items(results.scripts, key = { "script_${it.id}" }) { script ->
                     SearchItemCard(
                         category = "Script",
                         title = script.videoTitle,
                         subtitle = script.hook,
-                        badgeColor = AccentPink,
+                        badgeColor = colors.violet,
                         onClick = { onNavigate("scripts") }
                     )
                 }
 
-                // Tasks
-                items(results.tasks) { task ->
+                items(results.projects, key = { "project_${it.id}" }) { project ->
                     SearchItemCard(
-                        category = "Task",
+                        category = "Video Project • Stage ${project.currentStage}/8",
+                        title = project.title,
+                        subtitle = "${project.platform} • ${project.notes}",
+                        badgeColor = colors.success,
+                        onClick = { onNavigate("production") }
+                    )
+                }
+
+                items(results.research, key = { "research_${it.id}" }) { item ->
+                    SearchItemCard(
+                        category = "Research • ${item.creatorName}",
+                        title = item.videoTitle,
+                        subtitle = item.whatILearned,
+                        badgeColor = colors.info,
+                        onClick = { onNavigate("research") }
+                    )
+                }
+
+                items(results.thumbnails, key = { "thumb_${it.id}" }) { thumb ->
+                    SearchItemCard(
+                        category = "Thumbnail Plan",
+                        title = thumb.videoTitle,
+                        subtitle = thumb.thumbnailText,
+                        badgeColor = colors.warning,
+                        onClick = { onNavigate("research") }
+                    )
+                }
+
+                items(results.tasks, key = { "task_${it.id}" }) { task ->
+                    SearchItemCard(
+                        category = "Task • ${task.category}",
                         title = task.title,
                         subtitle = task.description,
-                        badgeColor = MaterialTheme.colorScheme.tertiary,
+                        badgeColor = if (task.isCompleted) colors.success else colors.error,
                         onClick = { onNavigate("tasks") }
                     )
                 }
@@ -196,44 +169,31 @@ private fun SearchItemCard(
     category: String,
     title: String,
     subtitle: String,
-    badgeColor: androidx.compose.ui.graphics.Color,
+    badgeColor: Color,
     onClick: () -> Unit
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    val colors = StudioTheme.colors
+    StudioCard(
+        onClick = onClick,
+        contentPadding = PaddingValues(StudioSpacing.md)
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = badgeColor.copy(alpha = 0.2f)
-            ) {
-                Text(
-                    text = category,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = badgeColor,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
+        StudioBadge(text = category, color = badgeColor)
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = colors.textPrimary
+        )
+        if (subtitle.isNotBlank()) {
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Bold
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
-            if (subtitle.isNotBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2
-                )
-            }
         }
     }
 }

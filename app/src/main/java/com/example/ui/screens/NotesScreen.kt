@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,29 +23,31 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Unarchive
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Label
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -58,9 +62,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.NoteEntity
-import com.example.ui.theme.PrimaryPurple
+import com.example.ui.components.StudioBadge
+import com.example.ui.components.StudioCard
+import com.example.ui.components.StudioEmptyState
+import com.example.ui.components.StudioFilterChip
+import com.example.ui.components.StudioSearchField
+import com.example.ui.components.studioTextFieldColors
+import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.StudioBorders
+import com.example.ui.theme.StudioRadius
+import com.example.ui.theme.StudioSpacing
+import com.example.ui.theme.StudioTheme
 import com.example.ui.viewmodel.CreatorViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -93,8 +106,10 @@ fun NotesScreen(
     showAddDialogInitially: Boolean = false,
     onDismissAddDialog: () -> Unit = {}
 ) {
+    val colors = StudioTheme.colors
     val activeNotes by viewModel.activeNotes.collectAsState()
     val archivedNotes by viewModel.archivedNotes.collectAsState()
+    val pendingFilter by viewModel.pendingFilterRequest.collectAsState()
 
     var selectedTabIndex by remember { mutableIntStateOf(0) }
     var selectedFolder by remember { mutableStateOf("All") }
@@ -106,121 +121,142 @@ fun NotesScreen(
     var isCreatingNote by remember { mutableStateOf(showAddDialogInitially) }
     var noteToDelete by remember { mutableStateOf<NoteEntity?>(null) }
 
-    val rawList = if (showArchivedOnly) archivedNotes else activeNotes
-    val filteredNotes = rawList.filter { note ->
-        val matchesFolder = if (selectedFolder == "All") true else note.folder == selectedFolder
-        val matchesFav = if (showFavoritesOnly) note.isFavorite else true
-        val matchesSearch = if (searchQuery.isBlank()) true else {
-            note.title.contains(searchQuery, ignoreCase = true) ||
-            note.content.contains(searchQuery, ignoreCase = true) ||
-            note.tags.contains(searchQuery, ignoreCase = true)
-        }
-        matchesFolder && matchesFav && matchesSearch
+    LaunchedEffect(showAddDialogInitially) {
+        if (showAddDialogInitially) isCreatingNote = true
     }
+
+    LaunchedEffect(pendingFilter) {
+        val req = pendingFilter
+        if (req != null && req.route == "notes") {
+            req.categoryOrFolder?.let { folder ->
+                val idx = noteFolders.indexOfFirst { it.equals(folder, ignoreCase = true) }
+                if (idx >= 0) {
+                    selectedTabIndex = idx
+                    selectedFolder = noteFolders[idx]
+                } else {
+                    selectedTabIndex = 0
+                    selectedFolder = folder
+                }
+            }
+            viewModel.clearFilterRequest()
+        }
+    }
+
+    val rawList = if (showArchivedOnly) archivedNotes else activeNotes
+    val filteredNotes = remember(rawList, selectedFolder, showFavoritesOnly, searchQuery) {
+        rawList.filter { note ->
+            val matchesFolder = if (selectedFolder == "All") true else note.folder.equals(selectedFolder, ignoreCase = true)
+            val matchesFav = if (showFavoritesOnly) note.isFavorite else true
+            val matchesSearch = if (searchQuery.isBlank()) true else {
+                note.title.contains(searchQuery, ignoreCase = true) ||
+                    note.content.contains(searchQuery, ignoreCase = true) ||
+                    note.tags.contains(searchQuery, ignoreCase = true)
+            }
+            matchesFolder && matchesFav && matchesSearch
+        }
+    }
+
+    val dateFormatter = remember { SimpleDateFormat("MMM dd, yyyy • hh:mm a", Locale.getDefault()) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .testTag("notes_screen")
     ) {
-        // Search bar
-        OutlinedTextField(
+        StudioSearchField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Search notes, tags, or content...") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            shape = RoundedCornerShape(16.dp),
+            placeholder = "Search notes, tags, or content...",
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .testTag("notes_search_field"),
-            singleLine = true
+                .padding(horizontal = StudioSpacing.lg, vertical = StudioSpacing.sm)
+                .testTag("notes_search_field")
         )
 
-        // Folders Scrollable Tab Row
         ScrollableTabRow(
             selectedTabIndex = selectedTabIndex,
-            edgePadding = 16.dp,
+            edgePadding = StudioSpacing.lg,
+            containerColor = colors.background,
+            contentColor = colors.primary,
+            indicator = { tabPositions ->
+                if (selectedTabIndex < tabPositions.size) {
+                    TabRowDefaults.SecondaryIndicator(
+                        modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTabIndex]),
+                        color = colors.primary
+                    )
+                }
+            },
             divider = {}
         ) {
             noteFolders.forEachIndexed { index, folder ->
+                val selected = selectedTabIndex == index
                 Tab(
-                    selected = selectedTabIndex == index,
+                    selected = selected,
                     onClick = {
                         selectedTabIndex = index
                         selectedFolder = folder
                     },
-                    text = { Text(folder) }
+                    text = {
+                        Text(
+                            text = folder,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) colors.primary else colors.textSecondary
+                        )
+                    }
                 )
             }
         }
 
-        // Toggles for Favorites & Archive
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = StudioSpacing.lg, vertical = StudioSpacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(StudioSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            FilterChip(
+            StudioFilterChip(
                 selected = showFavoritesOnly,
                 onClick = { showFavoritesOnly = !showFavoritesOnly },
-                label = { Text("Favorites") },
-                leadingIcon = {
-                    Icon(
-                        if (showFavoritesOnly) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = if (showFavoritesOnly) Color(0xFFEC4899) else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                label = "Favorites",
+                leadingIcon = if (showFavoritesOnly) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
+                selectedTint = colors.error
             )
 
-            FilterChip(
+            StudioFilterChip(
                 selected = showArchivedOnly,
                 onClick = { showArchivedOnly = !showArchivedOnly },
-                label = { Text(if (showArchivedOnly) "Archived" else "Active") },
-                leadingIcon = {
-                    Icon(
-                        if (showArchivedOnly) Icons.Default.Archive else Icons.Default.Unarchive,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
+                label = if (showArchivedOnly) "Archived" else "Active",
+                leadingIcon = if (showArchivedOnly) Icons.Rounded.Archive else Icons.Rounded.Unarchive,
+                selectedTint = colors.cyan
             )
+
+            if (selectedFolder !in noteFolders && selectedFolder != "All") {
+                StudioFilterChip(
+                    selected = true,
+                    onClick = { selectedFolder = "All"; selectedTabIndex = 0 },
+                    label = "$selectedFolder ×",
+                    selectedTint = colors.violet
+                )
+            }
         }
 
-        // List of notes
         if (filteredNotes.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(32.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = if (showArchivedOnly) "No archived notes." else "No notes found.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Tap the + button below to create your first note.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+            StudioEmptyState(
+                icon = Icons.Rounded.Description,
+                title = if (showArchivedOnly) "No archived notes" else "No notes found",
+                subtitle = "Capture quick creator notes, scripts, and growth takeaways. Tap + to create one.",
+                actionLabel = if (!showArchivedOnly) "Create Note" else null,
+                onActionClick = if (!showArchivedOnly) ({ isCreatingNote = true }) else null
+            )
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(StudioSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(StudioSpacing.md)
             ) {
                 items(filteredNotes, key = { it.id }) { note ->
                     NoteCardItem(
                         note = note,
+                        dateStr = dateFormatter.format(Date(note.updatedAt)),
                         onEdit = { noteToEdit = note },
                         onDelete = { noteToDelete = note },
                         onTogglePin = { viewModel.toggleNotePin(note) },
@@ -232,7 +268,6 @@ fun NotesScreen(
         }
     }
 
-    // Add / Edit Dialog
     if (isCreatingNote || noteToEdit != null) {
         val initialNote = noteToEdit
         NoteEditDialog(
@@ -251,18 +286,19 @@ fun NotesScreen(
         )
     }
 
-    // Delete Confirmation Dialog
     noteToDelete?.let { note ->
         AlertDialog(
             onDismissRequest = { noteToDelete = null },
-            title = { Text("Delete Note") },
+            containerColor = colors.surfaceElevated,
+            title = { Text("Delete Note", fontWeight = FontWeight.Bold) },
             text = { Text("Are you sure you want to delete '${note.title}'? This action cannot be undone.") },
             confirmButton = {
                 Button(
                     onClick = {
                         viewModel.deleteNote(note)
                         noteToDelete = null
-                    }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.error)
                 ) {
                     Text("Delete")
                 }
@@ -279,156 +315,144 @@ fun NotesScreen(
 @Composable
 private fun NoteCardItem(
     note: NoteEntity,
+    dateStr: String,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onTogglePin: () -> Unit,
     onToggleFavorite: () -> Unit,
     onToggleArchive: () -> Unit
 ) {
-    val dateStr = SimpleDateFormat("MMM dd, yyyy • hh:mm a", Locale.getDefault())
-        .format(Date(note.updatedAt))
+    val colors = StudioTheme.colors
+    val labelColor = remember(note.colorHex) {
+        try {
+            Color(android.graphics.Color.parseColor(note.colorHex))
+        } catch (_: Exception) {
+            Color(0xFF6366F1)
+        }
+    }
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onEdit)
-            .testTag("note_card_${note.id}"),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        )
+    StudioCard(
+        onClick = onEdit,
+        borderColor = if (note.isPinned) colors.primary.copy(alpha = 0.5f) else colors.border,
+        modifier = Modifier.testTag("note_card_${note.id}")
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            // Folder, pin, and favorite row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val color = try {
-                        Color(android.graphics.Color.parseColor(note.colorHex))
-                    } catch (_: Exception) {
-                        PrimaryPurple
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(color)
-                    )
-                    Text(
-                        text = note.folder,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                Row {
-                    IconButton(
-                        onClick = onTogglePin,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            if (note.isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
-                            contentDescription = "Pin Note",
-                            tint = if (note.isPinned) PrimaryPurple else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onToggleFavorite,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            if (note.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                            contentDescription = "Favorite Note",
-                            tint = if (note.isFavorite) Color(0xFFEC4899) else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(labelColor)
+                )
+                StudioBadge(text = note.folder, color = colors.primary)
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onTogglePin) {
+                    Icon(
+                        imageVector = if (note.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                        contentDescription = "Pin Note",
+                        tint = if (note.isPinned) colors.primary else colors.textMuted,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        imageVector = if (note.isFavorite) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
+                        contentDescription = "Favorite Note",
+                        tint = if (note.isFavorite) colors.error else colors.textMuted,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+        }
 
-            Text(
-                text = note.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+        Spacer(modifier = Modifier.height(StudioSpacing.xs))
 
-            Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = note.title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = colors.textPrimary
+        )
 
-            Text(
-                text = note.content,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
+        Spacer(modifier = Modifier.height(4.dp))
 
-            if (note.tags.isNotBlank()) {
-                Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = note.content,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textSecondary,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        if (note.tags.isNotBlank()) {
+            Spacer(modifier = Modifier.height(StudioSpacing.sm))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Label,
+                    contentDescription = null,
+                    tint = colors.cyan,
+                    modifier = Modifier.size(14.dp)
+                )
                 Text(
-                    text = "🏷️ ${note.tags}",
+                    text = note.tags,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary
+                    color = colors.cyan,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+        }
 
-            Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(StudioSpacing.sm))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = dateStr,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = dateStr,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textMuted
+            )
 
-                Row {
-                    IconButton(
-                        onClick = onToggleArchive,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            if (note.isArchived) Icons.Default.Unarchive else Icons.Default.Archive,
-                            contentDescription = "Archive",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onEdit,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.Edit,
-                            contentDescription = "Edit",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onDelete,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = "Delete",
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+            Row {
+                IconButton(onClick = onToggleArchive) {
+                    Icon(
+                        imageVector = if (note.isArchived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
+                        contentDescription = "Archive",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                IconButton(onClick = onEdit) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = "Edit",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        imageVector = Icons.Rounded.Delete,
+                        contentDescription = "Delete",
+                        tint = colors.error,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
@@ -441,6 +465,7 @@ private fun NoteEditDialog(
     onDismiss: () -> Unit,
     onSave: (NoteEntity) -> Unit
 ) {
+    val colors = StudioTheme.colors
     var title by remember { mutableStateOf(note?.title ?: "") }
     var content by remember { mutableStateOf(note?.content ?: "") }
     var folder by remember { mutableStateOf(note?.folder ?: "General Ideas") }
@@ -448,74 +473,125 @@ private fun NoteEditDialog(
     var colorHex by remember { mutableStateOf(note?.colorHex ?: "#1E3A8A") }
     var isPinned by remember { mutableStateOf(note?.isPinned ?: false) }
     var isFavorite by remember { mutableStateOf(note?.isFavorite ?: false) }
+    val wordCount = remember(content) {
+        content.trim().split("\\s+".toRegex()).count { it.isNotBlank() }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (note == null) "Create Note" else "Edit Note") },
+        containerColor = colors.surfaceElevated,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (note == null) "Create Note" else "Edit Note",
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "$wordCount words",
+                    fontFamily = JetBrainsMonoFamily,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.primary
+                )
+            }
+        },
         text = {
-            Column(
+            LazyColumn(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Note Title") },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("note_title_input"),
-                    singleLine = true
-                )
-
-                OutlinedTextField(
-                    value = content,
-                    onValueChange = { content = it },
-                    label = { Text("Content / Notes") },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(140.dp)
-                        .testTag("note_content_input")
-                )
-
-                OutlinedTextField(
-                    value = folder,
-                    onValueChange = { folder = it },
-                    label = { Text("Folder / Category") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-
-                OutlinedTextField(
-                    value = tags,
-                    onValueChange = { tags = it },
-                    label = { Text("Tags (comma-separated)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-
-                // Color Picker Row
-                Text(
-                    text = "Label Color",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(noteColors) { hex ->
-                        val isSelected = colorHex == hex
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(Color(android.graphics.Color.parseColor(hex)))
-                                .border(
-                                    width = if (isSelected) 3.dp else 0.dp,
-                                    color = if (isSelected) Color.White else Color.Transparent,
-                                    shape = CircleShape
-                                )
-                                .clickable { colorHex = hex }
+                item {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Note Title") },
+                        colors = studioTextFieldColors(),
+                        shape = RoundedCornerShape(StudioRadius.md),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("note_title_input"),
+                        singleLine = true
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = content,
+                        onValueChange = { content = it },
+                        label = { Text("Content / Notes") },
+                        colors = studioTextFieldColors(),
+                        shape = RoundedCornerShape(StudioRadius.md),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(140.dp)
+                            .testTag("note_content_input")
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = folder,
+                        onValueChange = { folder = it },
+                        label = { Text("Folder / Category") },
+                        colors = studioTextFieldColors(),
+                        shape = RoundedCornerShape(StudioRadius.md),
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = tags,
+                        onValueChange = { tags = it },
+                        label = { Text("Tags (comma-separated)") },
+                        colors = studioTextFieldColors(),
+                        shape = RoundedCornerShape(StudioRadius.md),
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(StudioSpacing.sm)) {
+                        StudioFilterChip(
+                            selected = isPinned,
+                            onClick = { isPinned = !isPinned },
+                            label = "Pinned",
+                            leadingIcon = Icons.Rounded.PushPin
                         )
+                        StudioFilterChip(
+                            selected = isFavorite,
+                            onClick = { isFavorite = !isFavorite },
+                            label = "Favorite",
+                            leadingIcon = Icons.Rounded.Favorite,
+                            selectedTint = colors.error
+                        )
+                    }
+                }
+                item {
+                    Text(
+                        text = "Label Color",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textSecondary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(noteColors) { hex ->
+                            val isSelected = colorHex == hex
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(android.graphics.Color.parseColor(hex)))
+                                    .border(
+                                        width = if (isSelected) 2.5.dp else 1.dp,
+                                        color = if (isSelected) Color.White else colors.border,
+                                        shape = CircleShape
+                                    )
+                                    .clickable { colorHex = hex }
+                            )
+                        }
                     }
                 }
             }
@@ -525,19 +601,19 @@ private fun NoteEditDialog(
                 onClick = {
                     if (title.isNotBlank()) {
                         val toSave = note?.copy(
-                            title = title,
+                            title = title.trim(),
                             content = content,
-                            folder = folder,
-                            tags = tags,
+                            folder = folder.trim().ifBlank { "General Ideas" },
+                            tags = tags.trim(),
                             colorHex = colorHex,
                             isPinned = isPinned,
                             isFavorite = isFavorite,
                             updatedAt = System.currentTimeMillis()
                         ) ?: NoteEntity(
-                            title = title,
+                            title = title.trim(),
                             content = content,
-                            folder = folder,
-                            tags = tags,
+                            folder = folder.trim().ifBlank { "General Ideas" },
+                            tags = tags.trim(),
                             colorHex = colorHex,
                             isPinned = isPinned,
                             isFavorite = isFavorite
@@ -545,13 +621,20 @@ private fun NoteEditDialog(
                         onSave(toSave)
                     }
                 },
-                modifier = Modifier.testTag("save_note_button")
+                enabled = title.isNotBlank(),
+                shape = RoundedCornerShape(StudioRadius.sm),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("save_note_button")
             ) {
                 Text("Save")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+            ) {
                 Text("Cancel")
             }
         }

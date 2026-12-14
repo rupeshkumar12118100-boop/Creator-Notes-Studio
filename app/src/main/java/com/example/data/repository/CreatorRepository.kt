@@ -10,7 +10,9 @@ import com.example.data.local.entity.TaskEntity
 import com.example.data.local.entity.ThumbnailPlanEntity
 import com.example.data.local.entity.TitleBankEntity
 import com.example.data.local.entity.VideoProjectEntity
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -19,6 +21,7 @@ data class DashboardStats(
     val totalIdeas: Int = 0,
     val totalSavedTitles: Int = 0,
     val totalScripts: Int = 0,
+    val totalVideoProjects: Int = 0,
     val totalDraftVideos: Int = 0,
     val totalPublishedVideos: Int = 0,
     val totalUpcomingVideos: Int = 0,
@@ -35,23 +38,24 @@ class CreatorRepository(private val dao: CreatorDao) {
     val archivedNotes: Flow<List<NoteEntity>> = dao.getArchivedNotes()
     val favoriteNotes: Flow<List<NoteEntity>> = dao.getFavoriteNotes()
 
-    suspend fun insertNote(note: NoteEntity): Long = dao.insertNote(note)
-    suspend fun updateNote(note: NoteEntity) = dao.updateNote(note)
-    suspend fun deleteNote(note: NoteEntity) = dao.deleteNote(note)
+    suspend fun insertNote(note: NoteEntity): Long = withContext(Dispatchers.IO) { dao.insertNote(note) }
+    suspend fun updateNote(note: NoteEntity) = withContext(Dispatchers.IO) { dao.updateNote(note) }
+    suspend fun deleteNote(note: NoteEntity) = withContext(Dispatchers.IO) { dao.deleteNote(note) }
 
     // Title Bank
     val allTitles: Flow<List<TitleBankEntity>> = dao.getAllTitles()
-    suspend fun insertTitle(title: TitleBankEntity): Long = dao.insertTitle(title)
-    suspend fun updateTitle(title: TitleBankEntity) = dao.updateTitle(title)
-    suspend fun deleteTitle(title: TitleBankEntity) = dao.deleteTitle(title)
+    suspend fun insertTitle(title: TitleBankEntity): Long = withContext(Dispatchers.IO) { dao.insertTitle(title) }
+    suspend fun updateTitle(title: TitleBankEntity) = withContext(Dispatchers.IO) { dao.updateTitle(title) }
+    suspend fun deleteTitle(title: TitleBankEntity) = withContext(Dispatchers.IO) { dao.deleteTitle(title) }
 
     // Ideas
     val allIdeas: Flow<List<IdeaEntity>> = dao.getAllIdeas()
-    suspend fun insertIdea(idea: IdeaEntity): Long = dao.insertIdea(idea)
-    suspend fun updateIdea(idea: IdeaEntity) = dao.updateIdea(idea)
-    suspend fun deleteIdea(idea: IdeaEntity) = dao.deleteIdea(idea)
+    suspend fun insertIdea(idea: IdeaEntity): Long = withContext(Dispatchers.IO) { dao.insertIdea(idea) }
+    suspend fun updateIdea(idea: IdeaEntity) = withContext(Dispatchers.IO) { dao.updateIdea(idea) }
+    suspend fun deleteIdea(idea: IdeaEntity) = withContext(Dispatchers.IO) { dao.deleteIdea(idea) }
 
-    suspend fun convertIdeaToProject(idea: IdeaEntity): Long {
+    suspend fun convertIdeaToProject(idea: IdeaEntity): Long = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
         val project = VideoProjectEntity(
             title = idea.title,
             platform = idea.platform,
@@ -60,62 +64,62 @@ class CreatorRepository(private val dao: CreatorDao) {
             status = "Draft",
             associatedIdeaId = idea.id,
             notes = "Converted from Idea: ${idea.description}\nTarget Audience: ${idea.targetAudience}",
-            createdAt = System.currentTimeMillis(),
-            updatedAt = System.currentTimeMillis()
+            createdAt = now,
+            updatedAt = now
         )
         val projectId = dao.insertVideoProject(project)
-        dao.updateIdea(idea.copy(status = "Converted", convertedProjectId = projectId, updatedAt = System.currentTimeMillis()))
-        return projectId
+        dao.updateIdea(idea.copy(status = "Converted", convertedProjectId = projectId, updatedAt = now))
+        projectId
     }
 
     // Scripts
     val allScripts: Flow<List<ScriptEntity>> = dao.getAllScripts()
-    suspend fun insertScript(script: ScriptEntity): Long = dao.insertScript(script)
-    suspend fun updateScript(script: ScriptEntity) = dao.updateScript(script)
-    suspend fun deleteScript(script: ScriptEntity) = dao.deleteScript(script)
+    suspend fun insertScript(script: ScriptEntity): Long = withContext(Dispatchers.IO) { dao.insertScript(script) }
+    suspend fun updateScript(script: ScriptEntity) = withContext(Dispatchers.IO) { dao.updateScript(script) }
+    suspend fun deleteScript(script: ScriptEntity) = withContext(Dispatchers.IO) { dao.deleteScript(script) }
 
     // Research
     val allResearch: Flow<List<ResearchEntity>> = dao.getAllResearch()
-    suspend fun insertResearch(research: ResearchEntity): Long = dao.insertResearch(research)
-    suspend fun updateResearch(research: ResearchEntity) = dao.updateResearch(research)
-    suspend fun deleteResearch(research: ResearchEntity) = dao.deleteResearch(research)
+    suspend fun insertResearch(research: ResearchEntity): Long = withContext(Dispatchers.IO) { dao.insertResearch(research) }
+    suspend fun updateResearch(research: ResearchEntity) = withContext(Dispatchers.IO) { dao.updateResearch(research) }
+    suspend fun deleteResearch(research: ResearchEntity) = withContext(Dispatchers.IO) { dao.deleteResearch(research) }
 
     // Thumbnails
     val allThumbnails: Flow<List<ThumbnailPlanEntity>> = dao.getAllThumbnailPlans()
-    suspend fun insertThumbnailPlan(plan: ThumbnailPlanEntity): Long = dao.insertThumbnailPlan(plan)
-    suspend fun updateThumbnailPlan(plan: ThumbnailPlanEntity) = dao.updateThumbnailPlan(plan)
-    suspend fun deleteThumbnailPlan(plan: ThumbnailPlanEntity) = dao.deleteThumbnailPlan(plan)
+    suspend fun insertThumbnailPlan(plan: ThumbnailPlanEntity): Long = withContext(Dispatchers.IO) { dao.insertThumbnailPlan(plan) }
+    suspend fun updateThumbnailPlan(plan: ThumbnailPlanEntity) = withContext(Dispatchers.IO) { dao.updateThumbnailPlan(plan) }
+    suspend fun deleteThumbnailPlan(plan: ThumbnailPlanEntity) = withContext(Dispatchers.IO) { dao.deleteThumbnailPlan(plan) }
 
     // Video Projects / Calendar
     val allVideoProjects: Flow<List<VideoProjectEntity>> = dao.getAllVideoProjects()
     val scheduledProjects: Flow<List<VideoProjectEntity>> = dao.getScheduledProjects()
-    suspend fun insertVideoProject(project: VideoProjectEntity): Long = dao.insertVideoProject(project)
-    suspend fun updateVideoProject(project: VideoProjectEntity) = dao.updateVideoProject(project)
-    suspend fun deleteVideoProject(project: VideoProjectEntity) = dao.deleteVideoProject(project)
+    suspend fun insertVideoProject(project: VideoProjectEntity): Long = withContext(Dispatchers.IO) { dao.insertVideoProject(project) }
+    suspend fun updateVideoProject(project: VideoProjectEntity) = withContext(Dispatchers.IO) { dao.updateVideoProject(project) }
+    suspend fun deleteVideoProject(project: VideoProjectEntity) = withContext(Dispatchers.IO) { dao.deleteVideoProject(project) }
 
     // Tasks
     val allTasks: Flow<List<TaskEntity>> = dao.getAllTasks()
-    suspend fun insertTask(task: TaskEntity): Long = dao.insertTask(task)
-    suspend fun updateTask(task: TaskEntity) = dao.updateTask(task)
-    suspend fun deleteTask(task: TaskEntity) = dao.deleteTask(task)
+    suspend fun insertTask(task: TaskEntity): Long = withContext(Dispatchers.IO) { dao.insertTask(task) }
+    suspend fun updateTask(task: TaskEntity) = withContext(Dispatchers.IO) { dao.updateTask(task) }
+    suspend fun deleteTask(task: TaskEntity) = withContext(Dispatchers.IO) { dao.deleteTask(task) }
 
     // Resources
     val allResources: Flow<List<ResourceEntity>> = dao.getAllResources()
-    suspend fun insertResource(resource: ResourceEntity): Long = dao.insertResource(resource)
-    suspend fun updateResource(resource: ResourceEntity) = dao.updateResource(resource)
-    suspend fun deleteResource(resource: ResourceEntity) = dao.deleteResource(resource)
+    suspend fun insertResource(resource: ResourceEntity): Long = withContext(Dispatchers.IO) { dao.insertResource(resource) }
+    suspend fun updateResource(resource: ResourceEntity) = withContext(Dispatchers.IO) { dao.updateResource(resource) }
+    suspend fun deleteResource(resource: ResourceEntity) = withContext(Dispatchers.IO) { dao.deleteResource(resource) }
 
-    // Data Export to JSON
-    suspend fun exportAllDataAsJson(): String {
+    // Data Export to JSON (runs on Dispatchers.IO, covers all 9 entities)
+    suspend fun exportAllDataAsJson(): String = withContext(Dispatchers.IO) {
         val root = JSONObject()
-        root.put("version", 1)
+        root.put("version", 2)
         root.put("appName", "Creator Notes Studio")
         root.put("exportTime", System.currentTimeMillis())
 
         val notes = dao.getAllNotesDirect()
         val notesArray = JSONArray()
         for (n in notes) {
-            val obj = JSONObject().apply {
+            notesArray.put(JSONObject().apply {
                 put("title", n.title)
                 put("content", n.content)
                 put("folder", n.folder)
@@ -126,15 +130,14 @@ class CreatorRepository(private val dao: CreatorDao) {
                 put("isArchived", n.isArchived)
                 put("createdAt", n.createdAt)
                 put("updatedAt", n.updatedAt)
-            }
-            notesArray.put(obj)
+            })
         }
         root.put("notes", notesArray)
 
         val titles = dao.getAllTitlesDirect()
         val titlesArray = JSONArray()
         for (t in titles) {
-            val obj = JSONObject().apply {
+            titlesArray.put(JSONObject().apply {
                 put("videoTitle", t.videoTitle)
                 put("alternativeTitles", t.alternativeTitles)
                 put("description", t.description)
@@ -145,31 +148,35 @@ class CreatorRepository(private val dao: CreatorDao) {
                 put("category", t.category)
                 put("status", t.status)
                 put("createdAt", t.createdAt)
-            }
-            titlesArray.put(obj)
+                put("updatedAt", t.updatedAt)
+            })
         }
         root.put("titles", titlesArray)
 
         val ideas = dao.getAllIdeasDirect()
         val ideasArray = JSONArray()
         for (i in ideas) {
-            val obj = JSONObject().apply {
+            ideasArray.put(JSONObject().apply {
                 put("title", i.title)
                 put("description", i.description)
                 put("platform", i.platform)
                 put("category", i.category)
+                put("targetAudience", i.targetAudience)
                 put("priority", i.priority)
+                put("potentialValue", i.potentialValue)
+                put("researchNotes", i.researchNotes)
+                put("referenceLinks", i.referenceLinks)
                 put("status", i.status)
                 put("createdAt", i.createdAt)
-            }
-            ideasArray.put(obj)
+                put("updatedAt", i.updatedAt)
+            })
         }
         root.put("ideas", ideasArray)
 
         val scripts = dao.getAllScriptsDirect()
         val scriptsArray = JSONArray()
         for (s in scripts) {
-            val obj = JSONObject().apply {
+            scriptsArray.put(JSONObject().apply {
                 put("videoTitle", s.videoTitle)
                 put("hook", s.hook)
                 put("introduction", s.introduction)
@@ -180,49 +187,109 @@ class CreatorRepository(private val dao: CreatorDao) {
                 put("thumbnailText", s.thumbnailText)
                 put("targetDuration", s.targetDuration)
                 put("platform", s.platform)
+                put("category", s.category)
                 put("status", s.status)
                 put("language", s.language)
                 put("createdAt", s.createdAt)
-            }
-            scriptsArray.put(obj)
+                put("updatedAt", s.updatedAt)
+            })
         }
         root.put("scripts", scriptsArray)
 
         val projects = dao.getAllProjectsDirect()
         val projectsArray = JSONArray()
         for (p in projects) {
-            val obj = JSONObject().apply {
+            projectsArray.put(JSONObject().apply {
                 put("title", p.title)
                 put("platform", p.platform)
+                put("category", p.category)
                 put("currentStage", p.currentStage)
                 put("scheduledDate", p.scheduledDate ?: 0L)
                 put("status", p.status)
-            }
-            projectsArray.put(obj)
+                put("notes", p.notes)
+                put("createdAt", p.createdAt)
+                put("updatedAt", p.updatedAt)
+            })
         }
         root.put("projects", projectsArray)
 
         val tasks = dao.getAllTasksDirect()
         val tasksArray = JSONArray()
         for (tk in tasks) {
-            val obj = JSONObject().apply {
+            tasksArray.put(JSONObject().apply {
                 put("title", tk.title)
+                put("description", tk.description)
                 put("priority", tk.priority)
+                put("category", tk.category)
+                put("dueDate", tk.dueDate ?: 0L)
                 put("isCompleted", tk.isCompleted)
                 put("createdAt", tk.createdAt)
-            }
-            tasksArray.put(obj)
+            })
         }
         root.put("tasks", tasksArray)
 
-        return root.toString(2)
+        val researchList = dao.getAllResearchDirect()
+        val researchArray = JSONArray()
+        for (r in researchList) {
+            researchArray.put(JSONObject().apply {
+                put("creatorName", r.creatorName)
+                put("channelName", r.channelName)
+                put("channelUrl", r.channelUrl)
+                put("videoUrl", r.videoUrl)
+                put("videoTitle", r.videoTitle)
+                put("thumbnailRefUrl", r.thumbnailRefUrl)
+                put("researchDate", r.researchDate)
+                put("whatILearned", r.whatILearned)
+                put("strongPoints", r.strongPoints)
+                put("weakPoints", r.weakPoints)
+                put("opportunities", r.opportunities)
+                put("observations", r.observations)
+                put("createdAt", r.createdAt)
+            })
+        }
+        root.put("research", researchArray)
+
+        val thumbnails = dao.getAllThumbnailsDirect()
+        val thumbnailsArray = JSONArray()
+        for (th in thumbnails) {
+            thumbnailsArray.put(JSONObject().apply {
+                put("videoTitle", th.videoTitle)
+                put("thumbnailText", th.thumbnailText)
+                put("designConcept", th.designConcept)
+                put("backgroundIdea", th.backgroundIdea)
+                put("facialExpressionIdea", th.facialExpressionIdea)
+                put("colorCombination", th.colorCombination)
+                put("referenceUrl", th.referenceUrl)
+                put("designStatus", th.designStatus)
+                put("createdAt", th.createdAt)
+            })
+        }
+        root.put("thumbnails", thumbnailsArray)
+
+        val resources = dao.getAllResourcesDirect()
+        val resourcesArray = JSONArray()
+        for (res in resources) {
+            resourcesArray.put(JSONObject().apply {
+                put("title", res.title)
+                put("category", res.category)
+                put("description", res.description)
+                put("url", res.url)
+                put("tags", res.tags)
+                put("isPinned", res.isPinned)
+                put("createdAt", res.createdAt)
+            })
+        }
+        root.put("resources", resourcesArray)
+
+        root.toString(2)
     }
 
-    // Data Import from JSON
-    suspend fun importBackupJson(jsonString: String): Result<Int> {
-        return try {
+    // Data Import from JSON (backward-compatible with v1 backups and supports all 9 entities)
+    suspend fun importBackupJson(jsonString: String): Result<Int> = withContext(Dispatchers.IO) {
+        try {
             val root = JSONObject(jsonString)
             var count = 0
+            val now = System.currentTimeMillis()
 
             if (root.has("notes")) {
                 val array = root.getJSONArray("notes")
@@ -238,11 +305,13 @@ class CreatorRepository(private val dao: CreatorDao) {
                             colorHex = obj.optString("colorHex", "#1E3A8A"),
                             isPinned = obj.optBoolean("isPinned", false),
                             isFavorite = obj.optBoolean("isFavorite", false),
-                            isArchived = obj.optBoolean("isArchived", false)
+                            isArchived = obj.optBoolean("isArchived", false),
+                            createdAt = obj.optLong("createdAt", now).takeIf { it > 0 } ?: now,
+                            updatedAt = obj.optLong("updatedAt", now).takeIf { it > 0 } ?: now
                         )
                     )
                 }
-                dao.insertAllNotes(list)
+                if (list.isNotEmpty()) dao.insertAllNotes(list)
                 count += list.size
             }
 
@@ -261,11 +330,13 @@ class CreatorRepository(private val dao: CreatorDao) {
                             keywords = obj.optString("keywords", ""),
                             platform = obj.optString("platform", "YouTube"),
                             category = obj.optString("category", "General"),
-                            status = obj.optString("status", "Idea")
+                            status = obj.optString("status", "Idea"),
+                            createdAt = obj.optLong("createdAt", now).takeIf { it > 0 } ?: now,
+                            updatedAt = obj.optLong("updatedAt", now).takeIf { it > 0 } ?: now
                         )
                     )
                 }
-                dao.insertAllTitles(list)
+                if (list.isNotEmpty()) dao.insertAllTitles(list)
                 count += list.size
             }
 
@@ -280,12 +351,18 @@ class CreatorRepository(private val dao: CreatorDao) {
                             description = obj.optString("description", ""),
                             platform = obj.optString("platform", "YouTube"),
                             category = obj.optString("category", "General"),
+                            targetAudience = obj.optString("targetAudience", ""),
                             priority = obj.optString("priority", "Medium"),
-                            status = obj.optString("status", "New")
+                            potentialValue = obj.optString("potentialValue", ""),
+                            researchNotes = obj.optString("researchNotes", ""),
+                            referenceLinks = obj.optString("referenceLinks", ""),
+                            status = obj.optString("status", "New"),
+                            createdAt = obj.optLong("createdAt", now).takeIf { it > 0 } ?: now,
+                            updatedAt = obj.optLong("updatedAt", now).takeIf { it > 0 } ?: now
                         )
                     )
                 }
-                dao.insertAllIdeas(list)
+                if (list.isNotEmpty()) dao.insertAllIdeas(list)
                 count += list.size
             }
 
@@ -306,12 +383,132 @@ class CreatorRepository(private val dao: CreatorDao) {
                             thumbnailText = obj.optString("thumbnailText", ""),
                             targetDuration = obj.optString("targetDuration", "10 mins"),
                             platform = obj.optString("platform", "YouTube"),
+                            category = obj.optString("category", "General"),
                             status = obj.optString("status", "Draft"),
-                            language = obj.optString("language", "English")
+                            language = obj.optString("language", "English"),
+                            createdAt = obj.optLong("createdAt", now).takeIf { it > 0 } ?: now,
+                            updatedAt = obj.optLong("updatedAt", now).takeIf { it > 0 } ?: now
                         )
                     )
                 }
-                dao.insertAllScripts(list)
+                if (list.isNotEmpty()) dao.insertAllScripts(list)
+                count += list.size
+            }
+
+            if (root.has("projects")) {
+                val array = root.getJSONArray("projects")
+                val list = mutableListOf<VideoProjectEntity>()
+                for (i in 0 until array.length()) {
+                    val obj = array.getJSONObject(i)
+                    val sched = obj.optLong("scheduledDate", 0L).takeIf { it > 0L }
+                    list.add(
+                        VideoProjectEntity(
+                            title = obj.optString("title", "Untitled Project"),
+                            platform = obj.optString("platform", "YouTube"),
+                            category = obj.optString("category", "General"),
+                            currentStage = obj.optInt("currentStage", 1).coerceIn(1, 8),
+                            scheduledDate = sched,
+                            status = obj.optString("status", "Draft"),
+                            notes = obj.optString("notes", ""),
+                            createdAt = obj.optLong("createdAt", now).takeIf { it > 0 } ?: now,
+                            updatedAt = obj.optLong("updatedAt", now).takeIf { it > 0 } ?: now
+                        )
+                    )
+                }
+                if (list.isNotEmpty()) dao.insertAllProjects(list)
+                count += list.size
+            }
+
+            if (root.has("tasks")) {
+                val array = root.getJSONArray("tasks")
+                val list = mutableListOf<TaskEntity>()
+                for (i in 0 until array.length()) {
+                    val obj = array.getJSONObject(i)
+                    val due = obj.optLong("dueDate", 0L).takeIf { it > 0L }
+                    list.add(
+                        TaskEntity(
+                            title = obj.optString("title", "Untitled Task"),
+                            description = obj.optString("description", ""),
+                            priority = obj.optString("priority", "Medium"),
+                            category = obj.optString("category", "Production"),
+                            dueDate = due,
+                            isCompleted = obj.optBoolean("isCompleted", false),
+                            createdAt = obj.optLong("createdAt", now).takeIf { it > 0 } ?: now
+                        )
+                    )
+                }
+                if (list.isNotEmpty()) dao.insertAllTasks(list)
+                count += list.size
+            }
+
+            if (root.has("research")) {
+                val array = root.getJSONArray("research")
+                val list = mutableListOf<ResearchEntity>()
+                for (i in 0 until array.length()) {
+                    val obj = array.getJSONObject(i)
+                    list.add(
+                        ResearchEntity(
+                            creatorName = obj.optString("creatorName", "Creator"),
+                            channelName = obj.optString("channelName", ""),
+                            channelUrl = obj.optString("channelUrl", ""),
+                            videoUrl = obj.optString("videoUrl", ""),
+                            videoTitle = obj.optString("videoTitle", "Research Video"),
+                            thumbnailRefUrl = obj.optString("thumbnailRefUrl", ""),
+                            researchDate = obj.optString("researchDate", ""),
+                            whatILearned = obj.optString("whatILearned", ""),
+                            strongPoints = obj.optString("strongPoints", ""),
+                            weakPoints = obj.optString("weakPoints", ""),
+                            opportunities = obj.optString("opportunities", ""),
+                            observations = obj.optString("observations", ""),
+                            createdAt = obj.optLong("createdAt", now).takeIf { it > 0 } ?: now
+                        )
+                    )
+                }
+                if (list.isNotEmpty()) dao.insertAllResearch(list)
+                count += list.size
+            }
+
+            if (root.has("thumbnails")) {
+                val array = root.getJSONArray("thumbnails")
+                val list = mutableListOf<ThumbnailPlanEntity>()
+                for (i in 0 until array.length()) {
+                    val obj = array.getJSONObject(i)
+                    list.add(
+                        ThumbnailPlanEntity(
+                            videoTitle = obj.optString("videoTitle", "Untitled Video"),
+                            thumbnailText = obj.optString("thumbnailText", ""),
+                            designConcept = obj.optString("designConcept", ""),
+                            backgroundIdea = obj.optString("backgroundIdea", ""),
+                            facialExpressionIdea = obj.optString("facialExpressionIdea", ""),
+                            colorCombination = obj.optString("colorCombination", ""),
+                            referenceUrl = obj.optString("referenceUrl", ""),
+                            designStatus = obj.optString("designStatus", "Concept"),
+                            createdAt = obj.optLong("createdAt", now).takeIf { it > 0 } ?: now
+                        )
+                    )
+                }
+                if (list.isNotEmpty()) dao.insertAllThumbnails(list)
+                count += list.size
+            }
+
+            if (root.has("resources")) {
+                val array = root.getJSONArray("resources")
+                val list = mutableListOf<ResourceEntity>()
+                for (i in 0 until array.length()) {
+                    val obj = array.getJSONObject(i)
+                    list.add(
+                        ResourceEntity(
+                            title = obj.optString("title", "Resource"),
+                            category = obj.optString("category", "Creator Tools"),
+                            description = obj.optString("description", ""),
+                            url = obj.optString("url", ""),
+                            tags = obj.optString("tags", ""),
+                            isPinned = obj.optBoolean("isPinned", false),
+                            createdAt = obj.optLong("createdAt", now).takeIf { it > 0 } ?: now
+                        )
+                    )
+                }
+                if (list.isNotEmpty()) dao.insertAllResources(list)
                 count += list.size
             }
 
@@ -321,7 +518,7 @@ class CreatorRepository(private val dao: CreatorDao) {
         }
     }
 
-    suspend fun clearAllData() {
+    suspend fun clearAllData() = withContext(Dispatchers.IO) {
         dao.clearAllNotes()
         dao.clearAllTitles()
         dao.clearAllIdeas()

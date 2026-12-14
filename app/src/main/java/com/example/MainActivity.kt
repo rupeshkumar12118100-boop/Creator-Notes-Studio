@@ -5,12 +5,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.navigation.AppNavigation
 import com.example.ui.theme.CreatorStudioTheme
+import com.example.ui.viewmodel.CreatorViewModel
+import com.example.ui.viewmodel.ThemeMode
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -18,13 +19,24 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
+            val viewModel: CreatorViewModel = viewModel()
+            val themeMode by viewModel.themeMode.collectAsState()
             val systemDark = isSystemInDarkTheme()
-            var isDarkTheme by remember { mutableStateOf(systemDark) }
+            val isDarkTheme = when (themeMode) {
+                ThemeMode.SYSTEM -> systemDark
+                ThemeMode.DARK -> true
+                ThemeMode.LIGHT -> false
+            }
 
             CreatorStudioTheme(darkTheme = isDarkTheme) {
                 AppNavigation(
+                    viewModel = viewModel,
                     isDarkTheme = isDarkTheme,
-                    onToggleDarkTheme = { isDarkTheme = it }
+                    themeMode = themeMode,
+                    onThemeModeChange = { viewModel.setThemeMode(it) },
+                    onToggleDarkTheme = { dark ->
+                        viewModel.setThemeMode(if (dark) ThemeMode.DARK else ThemeMode.LIGHT)
+                    }
                 )
             }
         }

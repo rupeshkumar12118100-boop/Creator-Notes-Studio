@@ -4,13 +4,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,24 +21,24 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,10 +53,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.ScriptEntity
-import com.example.ui.theme.AccentCyan
-import com.example.ui.theme.AccentEmerald
-import com.example.ui.theme.AccentPink
-import com.example.ui.theme.PrimaryPurple
+import com.example.ui.components.StudioBadge
+import com.example.ui.components.StudioCard
+import com.example.ui.components.StudioEmptyState
+import com.example.ui.components.StudioFilterChip
+import com.example.ui.components.StudioSearchField
+import com.example.ui.components.studioTextFieldColors
+import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.StudioBorders
+import com.example.ui.theme.StudioRadius
+import com.example.ui.theme.StudioSpacing
+import com.example.ui.theme.StudioTheme
 import com.example.ui.viewmodel.CreatorViewModel
 
 @Composable
@@ -65,6 +72,7 @@ fun ScriptWriterScreen(
     showAddDialogInitially: Boolean = false,
     onDismissAddDialog: () -> Unit = {}
 ) {
+    val colors = StudioTheme.colors
     val context = LocalContext.current
     val allScripts by viewModel.allScripts.collectAsState()
 
@@ -73,11 +81,17 @@ fun ScriptWriterScreen(
     var isAdding by remember { mutableStateOf(showAddDialogInitially) }
     var scriptToDelete by remember { mutableStateOf<ScriptEntity?>(null) }
 
-    val filteredList = allScripts.filter { script ->
-        if (searchQuery.isBlank()) true else {
-            script.videoTitle.contains(searchQuery, ignoreCase = true) ||
-            script.mainContent.contains(searchQuery, ignoreCase = true) ||
-            script.hook.contains(searchQuery, ignoreCase = true)
+    LaunchedEffect(showAddDialogInitially) {
+        if (showAddDialogInitially) isAdding = true
+    }
+
+    val filteredList = remember(allScripts, searchQuery) {
+        allScripts.filter { script ->
+            if (searchQuery.isBlank()) true else {
+                script.videoTitle.contains(searchQuery, ignoreCase = true) ||
+                    script.mainContent.contains(searchQuery, ignoreCase = true) ||
+                    script.hook.contains(searchQuery, ignoreCase = true)
+            }
         }
     }
 
@@ -119,160 +133,145 @@ fun ScriptWriterScreen(
             .fillMaxSize()
             .testTag("script_writer_screen")
     ) {
-        OutlinedTextField(
+        StudioSearchField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Search scripts by title, hook, or text...") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            singleLine = true
+            placeholder = "Search scripts by title, hook, or text...",
+            modifier = Modifier.padding(horizontal = StudioSpacing.lg, vertical = StudioSpacing.sm)
         )
 
         if (filteredList.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(32.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        Icons.Default.Movie,
-                        contentDescription = null,
-                        modifier = Modifier.size(44.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "No scripts written yet.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Craft high-retention hooks and video scripts. Tap + to start.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+            StudioEmptyState(
+                icon = Icons.Rounded.EditNote,
+                title = "No scripts written yet",
+                subtitle = "Craft high-retention hooks, structured chapters, and calls-to-action.",
+                actionLabel = "Write Script",
+                onActionClick = { isAdding = true }
+            )
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                contentPadding = PaddingValues(StudioSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(StudioSpacing.md)
             ) {
                 items(filteredList, key = { it.id }) { script ->
-                    val totalWords = calculateWords(script)
-                    val totalChars = calculateChars(script)
+                    val totalWords = remember(script) { calculateWords(script) }
+                    val totalChars = remember(script) { calculateChars(script) }
 
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { scriptToEdit = script }
-                            .testTag("script_card_${script.id}"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant
-                        )
+                    StudioCard(
+                        onClick = { scriptToEdit = script },
+                        modifier = Modifier.testTag("script_card_${script.id}")
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer
-                                    ) {
-                                        Text(
-                                            text = script.platform,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                        )
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = if (script.status == "Completed") AccentEmerald.copy(alpha = 0.2f) else AccentPink.copy(alpha = 0.2f)
-                                    ) {
-                                        Text(
-                                            text = script.status,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (script.status == "Completed") AccentEmerald else AccentPink,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                        )
-                                    }
-                                }
-
-                                Row {
-                                    IconButton(onClick = { scriptToEdit = script }, modifier = Modifier.size(32.dp)) {
-                                        Icon(Icons.Default.Edit, contentDescription = "Edit", modifier = Modifier.size(16.dp))
-                                    }
-                                    IconButton(onClick = { scriptToDelete = script }, modifier = Modifier.size(32.dp)) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
-                                    }
-                                }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                StudioBadge(text = script.platform, color = colors.primary)
+                                StudioBadge(
+                                    text = script.status,
+                                    color = if (script.status.equals("Completed", true)) colors.success else colors.warning
+                                )
                             }
 
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Row {
+                                IconButton(onClick = { scriptToEdit = script }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = "Edit",
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                IconButton(onClick = { scriptToDelete = script }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Delete,
+                                        contentDescription = "Delete",
+                                        tint = colors.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
 
-                            Text(
-                                text = script.videoTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                        Spacer(modifier = Modifier.height(StudioSpacing.xs))
 
-                            if (script.hook.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = script.videoTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary
+                        )
+
+                        if (script.hook.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Bolt,
+                                    contentDescription = null,
+                                    tint = colors.cyan,
+                                    modifier = Modifier.size(16.dp)
+                                )
                                 Text(
-                                    text = "⚡ Hook: \"${script.hook}\"",
+                                    text = "Hook: \"${script.hook}\"",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = AccentCyan,
+                                    color = colors.cyan,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                        }
 
-                            Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(StudioSpacing.sm))
 
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "$totalWords words • $totalChars chars",
+                                fontFamily = JetBrainsMonoFamily,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textSecondary
+                            )
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(
-                                    text = "$totalWords words • $totalChars chars",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                Icon(
+                                    imageVector = Icons.Rounded.Schedule,
+                                    contentDescription = null,
+                                    tint = colors.violet,
+                                    modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = "⏱️ ~${script.targetDuration}",
+                                    text = script.targetDuration,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = PrimaryPurple,
+                                    color = colors.violet,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
+                        }
 
-                            Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(StudioSpacing.md))
 
-                            OutlinedButton(
-                                onClick = { copyScript(script) },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Copy Full Script", fontSize = 12.sp)
-                            }
+                        OutlinedButton(
+                            onClick = { copyScript(script) },
+                            shape = RoundedCornerShape(StudioRadius.sm),
+                            border = BorderStroke(StudioBorders.hairline, colors.border),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 44.dp)
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Copy Full Script", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -301,14 +300,16 @@ fun ScriptWriterScreen(
     scriptToDelete?.let { script ->
         AlertDialog(
             onDismissRequest = { scriptToDelete = null },
-            title = { Text("Delete Script") },
+            containerColor = colors.surfaceElevated,
+            title = { Text("Delete Script", fontWeight = FontWeight.Bold) },
             text = { Text("Are you sure you want to delete script '${script.videoTitle}'?") },
             confirmButton = {
                 Button(
                     onClick = {
                         viewModel.deleteScript(script)
                         scriptToDelete = null
-                    }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.error)
                 ) {
                     Text("Delete")
                 }
@@ -338,6 +339,7 @@ private fun ScriptEditDialog(
     onDismiss: () -> Unit,
     onSave: (ScriptEntity) -> Unit
 ) {
+    val colors = StudioTheme.colors
     var title by remember { mutableStateOf(script?.videoTitle ?: "") }
     var hook by remember { mutableStateOf(script?.hook ?: "") }
     var intro by remember { mutableStateOf(script?.introduction ?: "") }
@@ -351,29 +353,22 @@ private fun ScriptEditDialog(
     var language by remember { mutableStateOf(script?.language ?: "English") }
     var status by remember { mutableStateOf(script?.status ?: "Draft") }
 
-    val liveWords = ("$hook $intro $mainContent $importantPoints $conclusion $cta")
-        .trim().split("\\s+".toRegex()).count { it.isNotBlank() }
+    val liveWords = remember(hook, intro, mainContent, importantPoints, conclusion, cta) {
+        ("$hook $intro $mainContent $importantPoints $conclusion $cta")
+            .trim().split("\\s+".toRegex()).count { it.isNotBlank() }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = colors.surfaceElevated,
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(if (script == null) "New Script" else "Edit Script")
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer
-                ) {
-                    Text(
-                        text = "$liveWords words",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                    )
-                }
+                Text(if (script == null) "New Script" else "Edit Script", fontWeight = FontWeight.Bold)
+                StudioBadge(text = "$liveWords words", color = colors.primary)
             }
         },
         text = {
@@ -386,6 +381,8 @@ private fun ScriptEditDialog(
                         value = title,
                         onValueChange = { title = it },
                         label = { Text("Video Title") },
+                        colors = studioTextFieldColors(),
+                        shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -398,12 +395,16 @@ private fun ScriptEditDialog(
                             value = platform,
                             onValueChange = { platform = it },
                             label = { Text("Platform") },
+                            colors = studioTextFieldColors(),
+                            shape = RoundedCornerShape(StudioRadius.md),
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
                             value = language,
                             onValueChange = { language = it },
-                            label = { Text("Language (Hindi/Eng)") },
+                            label = { Text("Language") },
+                            colors = studioTextFieldColors(),
+                            shape = RoundedCornerShape(StudioRadius.md),
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -412,7 +413,9 @@ private fun ScriptEditDialog(
                     OutlinedTextField(
                         value = hook,
                         onValueChange = { hook = it },
-                        label = { Text("⚡ The Hook (0:00 - 0:15)") },
+                        label = { Text("The Hook (0:00 - 0:15)") },
+                        colors = studioTextFieldColors(),
+                        shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(80.dp)
@@ -423,6 +426,8 @@ private fun ScriptEditDialog(
                         value = intro,
                         onValueChange = { intro = it },
                         label = { Text("Introduction & Value Promise") },
+                        colors = studioTextFieldColors(),
+                        shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(80.dp)
@@ -433,6 +438,8 @@ private fun ScriptEditDialog(
                         value = mainContent,
                         onValueChange = { mainContent = it },
                         label = { Text("Main Content / Chapters") },
+                        colors = studioTextFieldColors(),
+                        shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(130.dp)
@@ -443,6 +450,8 @@ private fun ScriptEditDialog(
                         value = importantPoints,
                         onValueChange = { importantPoints = it },
                         label = { Text("Important Points & B-Roll Cues") },
+                        colors = studioTextFieldColors(),
+                        shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -451,6 +460,8 @@ private fun ScriptEditDialog(
                         value = conclusion,
                         onValueChange = { conclusion = it },
                         label = { Text("Conclusion & Recap") },
+                        colors = studioTextFieldColors(),
+                        shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -459,6 +470,18 @@ private fun ScriptEditDialog(
                         value = cta,
                         onValueChange = { cta = it },
                         label = { Text("Call To Action (Subscribe/Download)") },
+                        colors = studioTextFieldColors(),
+                        shape = RoundedCornerShape(StudioRadius.md),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = thumbnailText,
+                        onValueChange = { thumbnailText = it },
+                        label = { Text("Thumbnail Text Idea") },
+                        colors = studioTextFieldColors(),
+                        shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -471,14 +494,28 @@ private fun ScriptEditDialog(
                             value = targetDuration,
                             onValueChange = { targetDuration = it },
                             label = { Text("Target Duration") },
+                            colors = studioTextFieldColors(),
+                            shape = RoundedCornerShape(StudioRadius.md),
                             modifier = Modifier.weight(1f)
                         )
-                        OutlinedTextField(
-                            value = status,
-                            onValueChange = { status = it },
-                            label = { Text("Status (Draft/Completed)") },
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Status",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textSecondary
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("Draft", "Completed").forEach { s ->
+                                    StudioFilterChip(
+                                        selected = status.equals(s, true),
+                                        onClick = { status = s },
+                                        label = s,
+                                        selectedTint = if (s == "Completed") colors.success else colors.warning
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -488,7 +525,7 @@ private fun ScriptEditDialog(
                 onClick = {
                     if (title.isNotBlank()) {
                         val toSave = script?.copy(
-                            videoTitle = title,
+                            videoTitle = title.trim(),
                             hook = hook,
                             introduction = intro,
                             mainContent = mainContent,
@@ -497,12 +534,12 @@ private fun ScriptEditDialog(
                             callToAction = cta,
                             thumbnailText = thumbnailText,
                             targetDuration = targetDuration,
-                            platform = platform,
+                            platform = platform.trim().ifBlank { "YouTube" },
                             status = status,
-                            language = language,
+                            language = language.trim().ifBlank { "English" },
                             updatedAt = System.currentTimeMillis()
                         ) ?: ScriptEntity(
-                            videoTitle = title,
+                            videoTitle = title.trim(),
                             hook = hook,
                             introduction = intro,
                             mainContent = mainContent,
@@ -511,19 +548,25 @@ private fun ScriptEditDialog(
                             callToAction = cta,
                             thumbnailText = thumbnailText,
                             targetDuration = targetDuration,
-                            platform = platform,
+                            platform = platform.trim().ifBlank { "YouTube" },
                             status = status,
-                            language = language
+                            language = language.trim().ifBlank { "English" }
                         )
                         onSave(toSave)
                     }
-                }
+                },
+                enabled = title.isNotBlank(),
+                shape = RoundedCornerShape(StudioRadius.sm),
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             ) {
                 Text("Save Script")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+            ) {
                 Text("Cancel")
             }
         }

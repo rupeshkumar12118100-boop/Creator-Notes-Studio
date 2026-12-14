@@ -1,6 +1,7 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ai.GeminiService
@@ -16,13 +17,31 @@ import com.example.data.local.entity.TitleBankEntity
 import com.example.data.local.entity.VideoProjectEntity
 import com.example.data.repository.CreatorRepository
 import com.example.data.repository.DashboardStats
+import com.example.ui.analytics.AnalyticsCalculator
+import com.example.ui.analytics.AnalyticsFilterState
+import com.example.ui.analytics.DashboardAnalyticsState
+import com.example.ui.analytics.DateRangeFilter
+import com.example.ui.analytics.ScreenFilterRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+enum class ThemeMode(val label: String) {
+    SYSTEM("System"),
+    DARK("Dark"),
+    LIGHT("Light")
+}
 
 sealed interface AiUiState {
     data object Idle : AiUiState
@@ -45,10 +64,74 @@ data class GlobalSearchResults(
         get() = notes.size + ideas.size + titles.size + scripts.size + projects.size + research.size + thumbnails.size + tasks.size
 }
 
+private data class PrimaryEntitiesBundle(
+    val notes: List<NoteEntity>,
+    val ideas: List<IdeaEntity>,
+    val titles: List<TitleBankEntity>,
+    val scripts: List<ScriptEntity>,
+    val projects: List<VideoProjectEntity>
+)
+
+private data class SecondaryEntitiesBundle(
+    val tasks: List<TaskEntity>,
+    val research: List<ResearchEntity>,
+    val thumbnails: List<ThumbnailPlanEntity>,
+    val resources: List<ResourceEntity>
+)
+
+@OptIn(FlowPreview::class)
 class CreatorViewModel(application: Application) : AndroidViewModel(application) {
     private val database = AppDatabase.getInstance(application)
     val repository = CreatorRepository(database.creatorDao())
     val geminiService = GeminiService(application)
+
+    private val studioPrefs = application.getSharedPreferences("creator_studio_prefs", Context.MODE_PRIVATE)
+
+    // Persisted Preferences (Theme Mode & Content Goals)
+    private val _themeMode = MutableStateFlow(
+        ThemeMode.entries.firstOrNull {
+            it.name == studioPrefs.getString("theme_mode", ThemeMode.SYSTEM.name)
+        } ?: ThemeMode.SYSTEM
+    )
+    val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
+
+    fun setThemeMode(mode: ThemeMode) {
+        _themeMode.value = mode
+        studioPrefs.edit().putString("theme_mode", mode.name).apply()
+    }
+
+    private val _weeklyGoalTarget = MutableStateFlow(
+        studioPrefs.getInt("weekly_goal_target", 5).coerceIn(1, 50)
+    )
+    val weeklyGoalTarget: StateFlow<Int> = _weeklyGoalTarget.asStateFlow()
+
+    private val _monthlyGoalTarget = MutableStateFlow(
+        studioPrefs.getInt("monthly_goal_target", 20).coerceIn(1, 200)
+    )
+    val monthlyGoalTarget: StateFlow<Int> = _monthlyGoalTarget.asStateFlow()
+
+    fun updateContentGoals(weekly: Int, monthly: Int) {
+        val safeWeekly = weekly.coerceIn(1, 50)
+        val safeMonthly = monthly.coerceIn(1, 200)
+        _weeklyGoalTarget.value = safeWeekly
+        _monthlyGoalTarget.value = safeMonthly
+        studioPrefs.edit()
+            .putInt("weekly_goal_target", safeWeekly)
+            .putInt("monthly_goal_target", safeMonthly)
+            .apply()
+        emitFeedback("Content goals updated")
+    }
+
+    // Operation state & feedback events
+    private val _uiFeedback = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val uiFeedback: SharedFlow<String> = _uiFeedback.asSharedFlow()
+
+    private val _isBusy = MutableStateFlow(false)
+    val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
+
+    private fun emitFeedback(message: String) {
+        _uiFeedback.tryEmit(message)
+    }
 
     // Data streams
     val activeNotes: StateFlow<List<NoteEntity>> = repository.activeNotes.stateIn(
@@ -99,31 +182,104 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
     )
 
-    // Computed Dashboard Stats from actual database records
-    val dashboardStats: StateFlow<DashboardStats> = combine(
-        activeNotes,
-        allIdeas,
-        allTitles,
-        allScripts,
-        allVideoProjects
+    private val primaryEntitiesFlow = combine(
+        repository.activeNotes,
+        repository.allIdeas,
+        repository.allTitles,
+        repository.allScripts,
+        repository.allVideoProjects
     ) { notes, ideas, titles, scripts, projects ->
-        val currentTasks = allTasks.value
-        DashboardStats(
-            totalNotes = notes.size,
-            totalIdeas = ideas.size,
-            totalSavedTitles = titles.size,
-            totalScripts = scripts.size,
-            totalDraftVideos = projects.count { it.status == "Draft" },
-            totalPublishedVideos = projects.count { it.currentStage == 8 || it.status == "Published" },
-            totalUpcomingVideos = projects.count { it.scheduledDate != null && it.scheduledDate > System.currentTimeMillis() },
-            totalFavoriteNotes = notes.count { it.isFavorite },
-            totalPinnedNotes = notes.count { it.isPinned },
-            totalPendingTasks = currentTasks.count { !it.isCompleted },
-            totalCompletedTasks = currentTasks.count { it.isCompleted }
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardStats())
+        PrimaryEntitiesBundle(notes, ideas, titles, scripts, projects)
+    }
 
-    // Search
+    private val secondaryEntitiesFlow = combine(
+        repository.allTasks,
+        repository.allResearch,
+        repository.allThumbnails,
+        repository.allResources
+    ) { tasks, research, thumbnails, resources ->
+        SecondaryEntitiesBundle(tasks, research, thumbnails, resources)
+    }
+
+    // Reactive Dashboard Stats across all tables (computed off main thread)
+    val dashboardStats: StateFlow<DashboardStats> = combine(
+        primaryEntitiesFlow,
+        repository.allTasks
+    ) { primary, tasks ->
+        val now = System.currentTimeMillis()
+        DashboardStats(
+            totalNotes = primary.notes.size,
+            totalIdeas = primary.ideas.size,
+            totalSavedTitles = primary.titles.size,
+            totalScripts = primary.scripts.size,
+            totalVideoProjects = primary.projects.size,
+            totalDraftVideos = primary.projects.count { it.status == "Draft" },
+            totalPublishedVideos = primary.projects.count { it.currentStage >= 8 || it.status.equals("Published", ignoreCase = true) },
+            totalUpcomingVideos = primary.projects.count { it.scheduledDate != null && it.scheduledDate > now },
+            totalFavoriteNotes = primary.notes.count { it.isFavorite },
+            totalPinnedNotes = primary.notes.count { it.isPinned },
+            totalPendingTasks = tasks.count { !it.isCompleted },
+            totalCompletedTasks = tasks.count { it.isCompleted }
+        )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardStats())
+
+    // Interactive Analytics Filters & Computed Analytics State
+    private val _analyticsFilter = MutableStateFlow(AnalyticsFilterState())
+    val analyticsFilter: StateFlow<AnalyticsFilterState> = _analyticsFilter.asStateFlow()
+
+    fun setAnalyticsDateRange(range: DateRangeFilter) {
+        _analyticsFilter.value = _analyticsFilter.value.copy(dateRange = range)
+    }
+
+    fun setAnalyticsPlatform(platform: String) {
+        _analyticsFilter.value = _analyticsFilter.value.copy(selectedPlatform = platform)
+    }
+
+    fun setAnalyticsCategory(category: String) {
+        _analyticsFilter.value = _analyticsFilter.value.copy(selectedCategory = category)
+    }
+
+    fun resetAnalyticsFilters() {
+        _analyticsFilter.value = AnalyticsFilterState()
+    }
+
+    val analyticsState: StateFlow<DashboardAnalyticsState> = combine(
+        primaryEntitiesFlow,
+        repository.allTasks,
+        _analyticsFilter,
+        _weeklyGoalTarget,
+        _monthlyGoalTarget
+    ) { primary, tasks, filter, weeklyGoal, monthlyGoal ->
+        AnalyticsCalculator.calculate(
+            notes = primary.notes,
+            ideas = primary.ideas,
+            titles = primary.titles,
+            scripts = primary.scripts,
+            projects = primary.projects,
+            tasks = tasks,
+            filter = filter,
+            weeklyGoalTarget = weeklyGoal,
+            monthlyGoalTarget = monthlyGoal
+        )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardAnalyticsState())
+
+    // Filter Handoff from Dashboard Analytics clicks
+    private val _pendingFilterRequest = MutableStateFlow<ScreenFilterRequest?>(null)
+    val pendingFilterRequest: StateFlow<ScreenFilterRequest?> = _pendingFilterRequest.asStateFlow()
+
+    fun dispatchFilterRequest(request: ScreenFilterRequest) {
+        _pendingFilterRequest.value = request
+    }
+
+    fun clearFilterRequest() {
+        _pendingFilterRequest.value = null
+    }
+
+    // Debounced Reactive Search across ALL tables
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
@@ -132,32 +288,62 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
     }
 
     val searchResults: StateFlow<GlobalSearchResults> = combine(
-        _searchQuery,
-        activeNotes,
-        allIdeas,
-        allTitles,
-        allScripts
-    ) { query, notes, ideas, titles, scripts ->
+        _searchQuery.debounce(180),
+        primaryEntitiesFlow,
+        secondaryEntitiesFlow
+    ) { query, primary, secondary ->
         val q = query.trim().lowercase()
         if (q.isEmpty()) {
             GlobalSearchResults()
         } else {
-            val projects = allVideoProjects.value
-            val research = allResearch.value
-            val thumbnails = allThumbnails.value
-            val tasks = allTasks.value
             GlobalSearchResults(
-                notes = notes.filter { it.title.lowercase().contains(q) || it.content.lowercase().contains(q) || it.tags.lowercase().contains(q) },
-                ideas = ideas.filter { it.title.lowercase().contains(q) || it.description.lowercase().contains(q) },
-                titles = titles.filter { it.videoTitle.lowercase().contains(q) || it.description.lowercase().contains(q) || it.seoTags.lowercase().contains(q) },
-                scripts = scripts.filter { it.videoTitle.lowercase().contains(q) || it.mainContent.lowercase().contains(q) || it.hook.lowercase().contains(q) },
-                projects = projects.filter { it.title.lowercase().contains(q) || it.platform.lowercase().contains(q) },
-                research = research.filter { it.videoTitle.lowercase().contains(q) || it.creatorName.lowercase().contains(q) || it.whatILearned.lowercase().contains(q) },
-                thumbnails = thumbnails.filter { it.videoTitle.lowercase().contains(q) || it.thumbnailText.lowercase().contains(q) },
-                tasks = tasks.filter { it.title.lowercase().contains(q) || it.description.lowercase().contains(q) }
+                notes = primary.notes.filter {
+                    it.title.lowercase().contains(q) ||
+                        it.content.lowercase().contains(q) ||
+                        it.tags.lowercase().contains(q) ||
+                        it.folder.lowercase().contains(q)
+                },
+                ideas = primary.ideas.filter {
+                    it.title.lowercase().contains(q) ||
+                        it.description.lowercase().contains(q) ||
+                        it.targetAudience.lowercase().contains(q)
+                },
+                titles = primary.titles.filter {
+                    it.videoTitle.lowercase().contains(q) ||
+                        it.description.lowercase().contains(q) ||
+                        it.seoTags.lowercase().contains(q) ||
+                        it.hashtags.lowercase().contains(q)
+                },
+                scripts = primary.scripts.filter {
+                    it.videoTitle.lowercase().contains(q) ||
+                        it.mainContent.lowercase().contains(q) ||
+                        it.hook.lowercase().contains(q)
+                },
+                projects = primary.projects.filter {
+                    it.title.lowercase().contains(q) ||
+                        it.platform.lowercase().contains(q) ||
+                        it.notes.lowercase().contains(q)
+                },
+                research = secondary.research.filter {
+                    it.videoTitle.lowercase().contains(q) ||
+                        it.creatorName.lowercase().contains(q) ||
+                        it.whatILearned.lowercase().contains(q)
+                },
+                thumbnails = secondary.thumbnails.filter {
+                    it.videoTitle.lowercase().contains(q) ||
+                        it.thumbnailText.lowercase().contains(q) ||
+                        it.designConcept.lowercase().contains(q)
+                },
+                tasks = secondary.tasks.filter {
+                    it.title.lowercase().contains(q) ||
+                        it.description.lowercase().contains(q) ||
+                        it.category.lowercase().contains(q)
+                }
             )
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), GlobalSearchResults())
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), GlobalSearchResults())
 
     // AI State
     private val _aiState = MutableStateFlow<AiUiState>(AiUiState.Idle)
@@ -177,6 +363,7 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
         tone: String,
         additionalInstructions: String
     ) {
+        if (_aiState.value is AiUiState.Loading) return
         viewModelScope.launch {
             _aiState.value = AiUiState.Loading
             val result = geminiService.generateContent(
@@ -197,117 +384,172 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private inline fun runSafely(
+        successMessage: String? = null,
+        crossinline block: suspend () -> Unit
+    ) {
+        viewModelScope.launch {
+            if (_isBusy.value) return@launch
+            _isBusy.value = true
+            try {
+                block()
+                if (successMessage != null) emitFeedback(successMessage)
+            } catch (e: Exception) {
+                emitFeedback(e.message ?: "Operation failed")
+            } finally {
+                _isBusy.value = false
+            }
+        }
+    }
+
     // CRUD Actions
-    fun saveNote(note: NoteEntity) = viewModelScope.launch {
+    fun saveNote(note: NoteEntity) = runSafely(if (note.id == 0L) "Note created" else "Note updated") {
         if (note.id == 0L) repository.insertNote(note) else repository.updateNote(note)
     }
 
-    fun deleteNote(note: NoteEntity) = viewModelScope.launch {
+    fun deleteNote(note: NoteEntity) = runSafely("Note deleted") {
         repository.deleteNote(note)
     }
 
     fun toggleNotePin(note: NoteEntity) = viewModelScope.launch {
-        repository.updateNote(note.copy(isPinned = !note.isPinned, updatedAt = System.currentTimeMillis()))
+        try {
+            repository.updateNote(note.copy(isPinned = !note.isPinned, updatedAt = System.currentTimeMillis()))
+        } catch (e: Exception) {
+            emitFeedback(e.message ?: "Could not update pin state")
+        }
     }
 
     fun toggleNoteFavorite(note: NoteEntity) = viewModelScope.launch {
-        repository.updateNote(note.copy(isFavorite = !note.isFavorite, updatedAt = System.currentTimeMillis()))
+        try {
+            repository.updateNote(note.copy(isFavorite = !note.isFavorite, updatedAt = System.currentTimeMillis()))
+        } catch (e: Exception) {
+            emitFeedback(e.message ?: "Could not update favorite state")
+        }
     }
 
     fun toggleNoteArchive(note: NoteEntity) = viewModelScope.launch {
-        repository.updateNote(note.copy(isArchived = !note.isArchived, updatedAt = System.currentTimeMillis()))
+        try {
+            val next = !note.isArchived
+            repository.updateNote(note.copy(isArchived = next, updatedAt = System.currentTimeMillis()))
+            emitFeedback(if (next) "Note archived" else "Note restored")
+        } catch (e: Exception) {
+            emitFeedback(e.message ?: "Could not update archive state")
+        }
     }
 
     // Title Bank Actions
-    fun saveTitle(title: TitleBankEntity) = viewModelScope.launch {
+    fun saveTitle(title: TitleBankEntity) = runSafely(if (title.id == 0L) "Title package saved" else "Title package updated") {
         if (title.id == 0L) repository.insertTitle(title) else repository.updateTitle(title)
     }
 
-    fun deleteTitle(title: TitleBankEntity) = viewModelScope.launch {
+    fun deleteTitle(title: TitleBankEntity) = runSafely("Title package deleted") {
         repository.deleteTitle(title)
     }
 
     // Idea Bank Actions
-    fun saveIdea(idea: IdeaEntity) = viewModelScope.launch {
+    fun saveIdea(idea: IdeaEntity) = runSafely(if (idea.id == 0L) "Idea saved" else "Idea updated") {
         if (idea.id == 0L) repository.insertIdea(idea) else repository.updateIdea(idea)
     }
 
-    fun deleteIdea(idea: IdeaEntity) = viewModelScope.launch {
+    fun deleteIdea(idea: IdeaEntity) = runSafely("Idea deleted") {
         repository.deleteIdea(idea)
     }
 
     fun convertIdeaToProject(idea: IdeaEntity, onComplete: (Long) -> Unit = {}) = viewModelScope.launch {
-        val projectId = repository.convertIdeaToProject(idea)
-        onComplete(projectId)
+        try {
+            val projectId = repository.convertIdeaToProject(idea)
+            onComplete(projectId)
+        } catch (e: Exception) {
+            emitFeedback(e.message ?: "Could not convert idea")
+        }
     }
 
     // Script Actions
-    fun saveScript(script: ScriptEntity) = viewModelScope.launch {
+    fun saveScript(script: ScriptEntity) = runSafely(if (script.id == 0L) "Script saved" else "Script updated") {
         if (script.id == 0L) repository.insertScript(script) else repository.updateScript(script)
     }
 
-    fun deleteScript(script: ScriptEntity) = viewModelScope.launch {
+    fun deleteScript(script: ScriptEntity) = runSafely("Script deleted") {
         repository.deleteScript(script)
     }
 
     // Video Project Actions
-    fun saveVideoProject(project: VideoProjectEntity) = viewModelScope.launch {
+    fun saveVideoProject(project: VideoProjectEntity) = runSafely(if (project.id == 0L) "Project created" else "Project updated") {
         if (project.id == 0L) repository.insertVideoProject(project) else repository.updateVideoProject(project)
     }
 
     fun updateProjectStage(project: VideoProjectEntity, newStage: Int) = viewModelScope.launch {
-        val newStatus = if (newStage >= 8) "Published" else project.status
-        repository.updateVideoProject(project.copy(currentStage = newStage, status = newStatus, updatedAt = System.currentTimeMillis()))
+        try {
+            val clamped = newStage.coerceIn(1, 8)
+            val newStatus = if (clamped >= 8) "Published" else if (project.status == "Published") "Scheduled" else project.status
+            repository.updateVideoProject(
+                project.copy(
+                    currentStage = clamped,
+                    status = newStatus,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        } catch (e: Exception) {
+            emitFeedback(e.message ?: "Failed to update stage")
+        }
     }
 
-    fun deleteVideoProject(project: VideoProjectEntity) = viewModelScope.launch {
+    fun deleteVideoProject(project: VideoProjectEntity) = runSafely("Project deleted") {
         repository.deleteVideoProject(project)
     }
 
     // Research Actions
-    fun saveResearch(research: ResearchEntity) = viewModelScope.launch {
+    fun saveResearch(research: ResearchEntity) = runSafely(if (research.id == 0L) "Research added" else "Research updated") {
         if (research.id == 0L) repository.insertResearch(research) else repository.updateResearch(research)
     }
 
-    fun deleteResearch(research: ResearchEntity) = viewModelScope.launch {
+    fun deleteResearch(research: ResearchEntity) = runSafely("Research deleted") {
         repository.deleteResearch(research)
     }
 
     // Thumbnail Actions
-    fun saveThumbnailPlan(plan: ThumbnailPlanEntity) = viewModelScope.launch {
+    fun saveThumbnailPlan(plan: ThumbnailPlanEntity) = runSafely(if (plan.id == 0L) "Thumbnail plan saved" else "Thumbnail plan updated") {
         if (plan.id == 0L) repository.insertThumbnailPlan(plan) else repository.updateThumbnailPlan(plan)
     }
 
-    fun deleteThumbnailPlan(plan: ThumbnailPlanEntity) = viewModelScope.launch {
+    fun deleteThumbnailPlan(plan: ThumbnailPlanEntity) = runSafely("Thumbnail plan deleted") {
         repository.deleteThumbnailPlan(plan)
     }
 
     // Task Actions
-    fun saveTask(task: TaskEntity) = viewModelScope.launch {
+    fun saveTask(task: TaskEntity) = runSafely(if (task.id == 0L) "Task added" else "Task updated") {
         if (task.id == 0L) repository.insertTask(task) else repository.updateTask(task)
     }
 
     fun toggleTaskComplete(task: TaskEntity) = viewModelScope.launch {
-        repository.updateTask(task.copy(isCompleted = !task.isCompleted))
+        try {
+            repository.updateTask(task.copy(isCompleted = !task.isCompleted))
+        } catch (e: Exception) {
+            emitFeedback(e.message ?: "Failed to update task")
+        }
     }
 
-    fun deleteTask(task: TaskEntity) = viewModelScope.launch {
+    fun deleteTask(task: TaskEntity) = runSafely("Task deleted") {
         repository.deleteTask(task)
     }
 
     // Resource Actions
-    fun saveResource(resource: ResourceEntity) = viewModelScope.launch {
+    fun saveResource(resource: ResourceEntity) = runSafely(if (resource.id == 0L) "Resource added" else "Resource updated") {
         if (resource.id == 0L) repository.insertResource(resource) else repository.updateResource(resource)
     }
 
-    fun deleteResource(resource: ResourceEntity) = viewModelScope.launch {
+    fun deleteResource(resource: ResourceEntity) = runSafely("Resource deleted") {
         repository.deleteResource(resource)
     }
 
     // Backup & Restore
     fun exportData(onResult: (String) -> Unit) = viewModelScope.launch {
-        val json = repository.exportAllDataAsJson()
-        onResult(json)
+        try {
+            val json = repository.exportAllDataAsJson()
+            onResult(json)
+        } catch (e: Exception) {
+            emitFeedback(e.message ?: "Export failed")
+        }
     }
 
     fun importData(json: String, onResult: (Boolean, String) -> Unit) = viewModelScope.launch {
@@ -320,7 +562,11 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun clearAllData(onComplete: () -> Unit) = viewModelScope.launch {
-        repository.clearAllData()
-        onComplete()
+        try {
+            repository.clearAllData()
+            onComplete()
+        } catch (e: Exception) {
+            emitFeedback(e.message ?: "Failed to clear data")
+        }
     }
 }
