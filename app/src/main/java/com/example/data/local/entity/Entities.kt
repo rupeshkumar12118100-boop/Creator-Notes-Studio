@@ -18,6 +18,19 @@ data class NoteEntity(
     val updatedAt: Long = System.currentTimeMillis()
 )
 
+enum class TitleUsageStatus(val label: String) {
+    UNUSED("Unused"),
+    PARTIALLY_USED("Partially Used"),
+    USED("Used")
+}
+
+enum class TitleComponentType(val label: String) {
+    TITLE("Title"),
+    DESCRIPTION("Description"),
+    HASHTAGS("Hashtags"),
+    SEO_TAGS("SEO Tags")
+}
+
 @Entity(tableName = "title_bank")
 data class TitleBankEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -32,6 +45,50 @@ data class TitleBankEntity(
     val videoLink: String = "",
     val status: String = "Idea", // Idea, Draft, Ready, Published
     val notes: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isTitleUsed: Boolean = false,
+    val isDescriptionUsed: Boolean = false,
+    val isHashtagsUsed: Boolean = false,
+    val isSeoTagsUsed: Boolean = false,
+    val titleUsedAt: Long? = null,
+    val descriptionUsedAt: Long? = null,
+    val hashtagsUsedAt: Long? = null,
+    val seoTagsUsedAt: Long? = null,
+    val completedUsedAt: Long? = null
+) {
+    val usedComponentCount: Int
+        get() = listOf(
+            isTitleUsed,
+            isDescriptionUsed,
+            isHashtagsUsed,
+            isSeoTagsUsed
+        ).count { it }
+
+    val usageStatus: TitleUsageStatus
+        get() = when (usedComponentCount) {
+            0 -> TitleUsageStatus.UNUSED
+            4 -> TitleUsageStatus.USED
+            else -> TitleUsageStatus.PARTIALLY_USED
+        }
+
+    val isFullyUsed: Boolean
+        get() = usageStatus == TitleUsageStatus.USED
+
+    val latestHistoricalUsageAt: Long?
+        get() = listOfNotNull(
+            completedUsedAt,
+            titleUsedAt,
+            descriptionUsedAt,
+            hashtagsUsedAt,
+            seoTagsUsedAt
+        ).maxOrNull()
+}
+
+@Entity(tableName = "custom_platforms")
+data class CustomPlatformEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )

@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ai.GeminiService
 import com.example.data.local.AppDatabase
+import com.example.data.local.entity.CustomPlatformEntity
 import com.example.data.local.entity.IdeaEntity
 import com.example.data.local.entity.NoteEntity
 import com.example.data.local.entity.ResearchEntity
@@ -14,6 +15,7 @@ import com.example.data.local.entity.ScriptEntity
 import com.example.data.local.entity.TaskEntity
 import com.example.data.local.entity.ThumbnailPlanEntity
 import com.example.data.local.entity.TitleBankEntity
+import com.example.data.local.entity.TitleComponentType
 import com.example.data.local.entity.VideoProjectEntity
 import com.example.data.repository.CreatorRepository
 import com.example.data.repository.DashboardStats
@@ -150,6 +152,10 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
     )
 
+    val allCustomPlatforms: StateFlow<List<CustomPlatformEntity>> = repository.allCustomPlatforms.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
+    )
+
     val allIdeas: StateFlow<List<IdeaEntity>> = repository.allIdeas.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
     )
@@ -247,11 +253,11 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
 
     val analyticsState: StateFlow<DashboardAnalyticsState> = combine(
         primaryEntitiesFlow,
-        repository.allTasks,
+        combine(repository.allTasks, repository.allCustomPlatforms) { tasks, platforms -> tasks to platforms },
         _analyticsFilter,
         _weeklyGoalTarget,
         _monthlyGoalTarget
-    ) { primary, tasks, filter, weeklyGoal, monthlyGoal ->
+    ) { primary, (tasks, customPlatforms), filter, weeklyGoal, monthlyGoal ->
         AnalyticsCalculator.calculate(
             notes = primary.notes,
             ideas = primary.ideas,
@@ -261,7 +267,8 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
             tasks = tasks,
             filter = filter,
             weeklyGoalTarget = weeklyGoal,
-            monthlyGoalTarget = monthlyGoal
+            monthlyGoalTarget = monthlyGoal,
+            customPlatforms = customPlatforms
         )
     }
         .flowOn(Dispatchers.Default)
@@ -444,6 +451,87 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
 
     fun deleteTitle(title: TitleBankEntity) = runSafely("Title package deleted") {
         repository.deleteTitle(title)
+    }
+
+    fun markFullTitlePackageUsed(item: TitleBankEntity) = viewModelScope.launch {
+        try {
+            repository.markFullTitlePackageUsed(item)
+            emitFeedback("Marked title package as Used")
+        } catch (e: Exception) {
+            emitFeedback(e.message ?: "Could not update usage status")
+        }
+    }
+
+    fun toggleTitleComponentUsed(
+        item: TitleBankEntity,
+        component: TitleComponentType,
+        used: Boolean
+    ) = viewModelScope.launch {
+        try {
+            repository.toggleTitleComponentUsed(item, component, used)
+        } catch (e: Exception) {
+            emitFeedback(e.message ?: "Could not update component usage")
+        }
+    }
+
+    fun undoAllTitleUsage(item: TitleBankEntity) = viewModelScope.launch {
+        try {
+            repository.undoAllTitleUsage(item)
+            emitFeedback("Reverted to Unused (usage history retained)")
+        } catch (e: Exception) {
+            emitFeedback(e.message ?: "Could not revert usage status")
+        }
+    }
+
+    // Custom Platform Management Actions
+    fun addCustomPlatform(name: String, onResult: (Boolean, String) -> Unit = { _, _ -> }) = viewModelScope.launch {
+        val result = repository.addCustomPlatform(name)
+        result.onSuccess {
+            val trimmed = name.trim()
+            emitFeedback("Added platform '$trimmed'")
+            onResult(true, "Added platform '$trimmed'")
+        }.onFailure { err ->
+            val msg = err.message ?: "Could not add platform"
+            emitFeedback(msg)
+            onResult(false, msg)
+        }
+    }
+
+    fun renameCustomPlatform(
+        platform: CustomPlatformEntity,
+        newName: String,
+        updateAssociatedTitles: Boolean = true,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) = viewModelScope.launch {
+        val result = repository.renameCustomPlatform(platform, newName, updateAssociatedTitles)
+        result.onSuccess {
+            val trimmed = newName.trim()
+            emitFeedback("Updated platform to '$trimmed'")
+            onResult(true, "Updated platform to '$trimmed'")
+        }.onFailure { err ->
+            val msg = err.message ?: "Could not update platform"
+            emitFeedback(msg)
+            onResult(false, msg)
+        }
+    }
+
+    fun deleteCustomPlatform(
+        platform: CustomPlatformEntity,
+        reassignToPlatform: String?,
+        onComplete: () -> Unit = {}
+    ) = viewModelScope.launch {
+        val result = repository.deleteCustomPlatform(platform, reassignToPlatform)
+        result.onSuccess {
+            val suffix = if (!reassignToPlatform.isNullOrBlank()) {
+                "Records reassigned to $reassignToPlatform."
+            } else {
+                "Existing records preserved."
+            }
+            emitFeedback("Deleted '${platform.name}'. $suffix")
+            onComplete()
+        }.onFailure { err ->
+            emitFeedback(err.message ?: "Could not delete platform")
+        }
     }
 
     // Idea Bank Actions

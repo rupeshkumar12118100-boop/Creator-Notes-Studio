@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import com.example.data.local.entity.CustomPlatformEntity
 import com.example.data.local.entity.IdeaEntity
 import com.example.data.local.entity.NoteEntity
 import com.example.data.local.entity.ResearchEntity
@@ -63,6 +64,31 @@ interface CreatorDao {
 
     @Query("DELETE FROM title_bank")
     suspend fun clearAllTitles()
+
+    @Query("SELECT COUNT(*) FROM title_bank WHERE LOWER(platform) = LOWER(:platformName)")
+    suspend fun countTitlesForPlatform(platformName: String): Int
+
+    @Query("UPDATE title_bank SET platform = :newPlatform, updatedAt = :updatedAt WHERE LOWER(platform) = LOWER(:oldPlatform)")
+    suspend fun reassignTitlePlatform(oldPlatform: String, newPlatform: String, updatedAt: Long)
+
+    // Custom Platforms
+    @Query("SELECT * FROM custom_platforms ORDER BY LOWER(name) ASC")
+    fun getAllCustomPlatforms(): Flow<List<CustomPlatformEntity>>
+
+    @Query("SELECT * FROM custom_platforms WHERE LOWER(name) = LOWER(:name) LIMIT 1")
+    suspend fun getCustomPlatformByName(name: String): CustomPlatformEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCustomPlatform(platform: CustomPlatformEntity): Long
+
+    @Update
+    suspend fun updateCustomPlatform(platform: CustomPlatformEntity)
+
+    @Delete
+    suspend fun deleteCustomPlatform(platform: CustomPlatformEntity)
+
+    @Query("DELETE FROM custom_platforms")
+    suspend fun clearAllCustomPlatforms()
 
     // Ideas
     @Query("SELECT * FROM ideas ORDER BY updatedAt DESC")
@@ -213,8 +239,14 @@ interface CreatorDao {
     @Query("SELECT * FROM resources")
     suspend fun getAllResourcesDirect(): List<ResourceEntity>
 
+    @Query("SELECT * FROM custom_platforms")
+    suspend fun getAllCustomPlatformsDirect(): List<CustomPlatformEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAllNotes(notes: List<NoteEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllCustomPlatforms(platforms: List<CustomPlatformEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAllTitles(titles: List<TitleBankEntity>)

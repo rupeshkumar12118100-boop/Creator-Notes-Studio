@@ -1,10 +1,12 @@
 package com.example.ui.analytics
 
+import com.example.data.local.entity.CustomPlatformEntity
 import com.example.data.local.entity.IdeaEntity
 import com.example.data.local.entity.NoteEntity
 import com.example.data.local.entity.ScriptEntity
 import com.example.data.local.entity.TaskEntity
 import com.example.data.local.entity.TitleBankEntity
+import com.example.data.local.entity.TitleUsageStatus
 import com.example.data.local.entity.VideoProjectEntity
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -42,16 +44,18 @@ object AnalyticsCalculator {
         filter: AnalyticsFilterState,
         weeklyGoalTarget: Int = 5,
         monthlyGoalTarget: Int = 20,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        customPlatforms: List<CustomPlatformEntity> = emptyList()
     ): DashboardAnalyticsState {
-        // Dynamic filter options from actual DB records
+        // Dynamic filter options from actual DB records + custom platforms
         val platforms = buildList {
             add("All")
             val discovered = (
                 ideas.map { it.platform } +
                     titles.map { it.platform } +
                     scripts.map { it.platform } +
-                    projects.map { it.platform }
+                    projects.map { it.platform } +
+                    customPlatforms.map { it.name }
                 ).map { it.trim() }
                 .filter { it.isNotBlank() }
                 .distinct()
@@ -468,6 +472,13 @@ object AnalyticsCalculator {
             )
         }
 
+        // G. Title Bank Usage Analytics (Rings, Used vs Unused Donut, Component Bars, Platform Breakdown)
+        val titleUsageAnalytics = calculateTitleUsageAnalytics(
+            titles = filteredTitles,
+            customPlatforms = customPlatforms,
+            selectedPlatformFilter = platformFilter
+        )
+
         return DashboardAnalyticsState(
             filter = filter,
             availablePlatforms = platforms,
@@ -484,7 +495,154 @@ object AnalyticsCalculator {
             platformContentCreation = platformContentCreation,
             contentTrendLine = contentTrendLine,
             productionFunnel = productionFunnel,
-            totalProjectsInFunnel = totalProjectsCount
+            totalProjectsInFunnel = totalProjectsCount,
+            titleUsageAnalytics = titleUsageAnalytics
+        )
+    }
+
+    fun calculateTitleUsageAnalytics(
+        titles: List<TitleBankEntity>,
+        customPlatforms: List<CustomPlatformEntity> = emptyList(),
+        selectedPlatformFilter: String = "All"
+    ): TitleUsageAnalytics {
+        val total = titles.size
+        val fullyUsed = titles.count { it.usageStatus == TitleUsageStatus.USED }
+        val partiallyUsed = titles.count { it.usageStatus == TitleUsageStatus.PARTIALLY_USED }
+        val unused = titles.count { it.usageStatus == TitleUsageStatus.UNUSED }
+
+        val usagePct = computePercentage(fullyUsed, total)
+        val unusedPct = computePercentage(unused, total)
+        val partialPct = computePercentage(partiallyUsed, total)
+
+        val circularMetrics = listOf(
+            CircularProgressMetric(
+                id = "title_package_usage",
+                title = "Title Package Usage",
+                completed = fullyUsed,
+                total = total,
+                percentage = usagePct,
+                subtitle = if (total == 0) "No titles saved" else "$fullyUsed / $total used",
+                tone = StatSemanticTone.EMERALD
+            ),
+            CircularProgressMetric(
+                id = "title_package_unused",
+                title = "Unused Titles",
+                completed = unused,
+                total = total,
+                percentage = unusedPct,
+                subtitle = if (total == 0) "No titles saved" else "$unused / $total unused",
+                tone = StatSemanticTone.CYAN
+            ),
+            CircularProgressMetric(
+                id = "title_package_partial",
+                title = "Partially Used",
+                completed = partiallyUsed,
+                total = total,
+                percentage = partialPct,
+                subtitle = if (total == 0) "No titles saved" else "$partiallyUsed / $total partial",
+                tone = StatSemanticTone.AMBER
+            )
+        )
+
+        val usageSlices = if (total == 0) {
+            emptyList()
+        } else {
+            listOf(
+                ChartSlice(
+                    label = TitleUsageStatus.USED.label,
+                    count = fullyUsed,
+                    percentage = usagePct,
+                    targetRoute = "titles",
+                    filterKey = TitleUsageStatus.USED.name
+                ),
+                ChartSlice(
+                    label = TitleUsageStatus.PARTIALLY_USED.label,
+                    count = partiallyUsed,
+                    percentage = partialPct,
+                    targetRoute = "titles",
+                    filterKey = TitleUsageStatus.PARTIALLY_USED.name
+                ),
+                ChartSlice(
+                    label = TitleUsageStatus.UNUSED.label,
+                    count = unused,
+                    percentage = unusedPct,
+                    targetRoute = "titles",
+                    filterKey = TitleUsageStatus.UNUSED.name
+                )
+            ).filter { it.count > 0 }
+        }
+
+        val titleCompUsed = titles.count { it.isTitleUsed }
+        val descCompUsed = titles.count { it.isDescriptionUsed }
+        val hashtagsCompUsed = titles.count { it.isHashtagsUsed }
+        val seoTagsCompUsed = titles.count { it.isSeoTagsUsed }
+
+        val componentBars = listOf(
+            ChartBarPoint(
+                label = "Titles",
+                value = titleCompUsed,
+                secondaryLabel = "Titles used: $titleCompUsed / $total",
+                targetRoute = "titles"
+            ),
+            ChartBarPoint(
+                label = "Descriptions",
+                value = descCompUsed,
+                secondaryLabel = "Descriptions used: $descCompUsed / $total",
+                targetRoute = "titles"
+            ),
+            ChartBarPoint(
+                label = "Hashtags",
+                value = hashtagsCompUsed,
+                secondaryLabel = "Hashtags used: $hashtagsCompUsed / $total",
+                targetRoute = "titles"
+            ),
+            ChartBarPoint(
+                label = "SEO Tags",
+                value = seoTagsCompUsed,
+                secondaryLabel = "SEO Tags used: $seoTagsCompUsed / $total",
+                targetRoute = "titles"
+            )
+        )
+
+        val corePlatforms = listOf("YouTube", "AtoPlay", "Bideo", "Soraivy")
+        val customPlatformNames = customPlatforms.map { it.name.trim() }.filter { it.isNotBlank() }
+        val customLookup = customPlatformNames.map { it.lowercase() }.toSet()
+        val extraPlatformsFromTitles = titles.map { it.platform.trim() }.filter { it.isNotBlank() }
+
+        val orderedPlatformNames = buildList {
+            if (selectedPlatformFilter != "All") {
+                add(selectedPlatformFilter)
+            } else {
+                corePlatforms.forEach { add(it) }
+                customPlatformNames.forEach { name ->
+                    if (none { it.equals(name, ignoreCase = true) }) add(name)
+                }
+                extraPlatformsFromTitles.forEach { name ->
+                    if (none { it.equals(name, ignoreCase = true) }) add(name)
+                }
+            }
+        }
+
+        val platformBreakdown = orderedPlatformNames.map { platformName ->
+            val matching = titles.filter { it.platform.trim().equals(platformName, ignoreCase = true) }
+            PlatformTitleUsagePoint(
+                platform = platformName,
+                usedCount = matching.count { it.usageStatus == TitleUsageStatus.USED },
+                partialCount = matching.count { it.usageStatus == TitleUsageStatus.PARTIALLY_USED },
+                unusedCount = matching.count { it.usageStatus == TitleUsageStatus.UNUSED },
+                isCustomPlatform = platformName.lowercase() in customLookup
+            )
+        }
+
+        return TitleUsageAnalytics(
+            totalPackages = total,
+            unusedCount = unused,
+            partiallyUsedCount = partiallyUsed,
+            fullyUsedCount = fullyUsed,
+            circularMetrics = circularMetrics,
+            usageDistributionSlices = usageSlices,
+            componentUsageBars = componentBars,
+            platformUsageBreakdown = platformBreakdown
         )
     }
 

@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.NoteEntity
+import com.example.data.local.entity.TitleUsageStatus
 import com.example.data.local.entity.VideoProjectEntity
 import com.example.ui.analytics.DateRangeFilter
 import com.example.ui.analytics.ScreenFilterRequest
@@ -72,6 +73,7 @@ import com.example.ui.components.CircularProgressMetricCard
 import com.example.ui.components.InteractiveBarChartCard
 import com.example.ui.components.InteractiveDonutChartCard
 import com.example.ui.components.InteractiveLineChartCard
+import com.example.ui.components.PlatformTitleUsageCard
 import com.example.ui.components.StudioBadge
 import com.example.ui.components.StudioCard
 import com.example.ui.components.StudioEmptyState
@@ -534,6 +536,69 @@ fun DashboardScreen(
                     barColor = colors.cyan,
                     onBarInspect = { bar ->
                         openFiltered(ScreenFilterRequest(route = "titles", platform = bar.filterKey))
+                    }
+                )
+            }
+        }
+
+        // 8b. G. Title Bank Usage Analytics (Addition-only integration)
+        item {
+            val titleUsage = analytics.titleUsageAnalytics
+            StudioSectionHeader(
+                title = "Title Bank Usage Analytics",
+                subtitle = if (titleUsage.totalPackages == 0) {
+                    "No title packages saved yet"
+                } else {
+                    "${titleUsage.fullyUsedCount} used • ${titleUsage.partiallyUsedCount} partial • ${titleUsage.unusedCount} unused"
+                },
+                icon = Icons.Rounded.Title,
+                iconTint = colors.success,
+                actionLabel = "Open Bank",
+                onActionClick = { onNavigate("titles") }
+            )
+            Spacer(modifier = Modifier.height(StudioSpacing.md))
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(StudioSpacing.md)) {
+                items(titleUsage.circularMetrics, key = { it.id }) { metric ->
+                    CircularProgressMetricCard(
+                        metric = metric,
+                        modifier = Modifier.width(142.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(StudioSpacing.lg))
+
+            Column(verticalArrangement = Arrangement.spacedBy(StudioSpacing.lg)) {
+                InteractiveDonutChartCard(
+                    title = "Used vs Unused Title Packages",
+                    subtitle = "Fully used, partially used & unused packages",
+                    slices = titleUsage.usageDistributionSlices,
+                    onSliceInspect = { slice ->
+                        val usageStatus = slice.filterKey?.let { key ->
+                            runCatching { TitleUsageStatus.valueOf(key) }.getOrNull()
+                        }
+                        openFiltered(
+                            ScreenFilterRequest(
+                                route = "titles",
+                                titleUsageFilter = usageStatus
+                            )
+                        )
+                    }
+                )
+
+                InteractiveBarChartCard(
+                    title = "Individual Content Component Usage",
+                    subtitle = "Titles, descriptions, hashtags & SEO tags marked used",
+                    bars = titleUsage.componentUsageBars,
+                    barColor = colors.success,
+                    onBarInspect = { onNavigate("titles") }
+                )
+
+                PlatformTitleUsageCard(
+                    platforms = titleUsage.platformUsageBreakdown,
+                    onPlatformClick = { platformName ->
+                        openFiltered(ScreenFilterRequest(route = "titles", platform = platformName))
                     }
                 )
             }

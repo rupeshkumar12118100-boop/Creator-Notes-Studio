@@ -63,6 +63,7 @@ import com.example.ui.analytics.ChartSlice
 import com.example.ui.analytics.CircularProgressMetric
 import com.example.ui.analytics.DateRangeFilter
 import com.example.ui.analytics.FunnelStageMetric
+import com.example.ui.analytics.PlatformTitleUsagePoint
 import com.example.ui.analytics.StatSemanticTone
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.StudioBorders
@@ -887,3 +888,160 @@ fun VideoProductionFunnelCard(
         }
     }
 }
+
+@Composable
+fun PlatformTitleUsageCard(
+    platforms: List<PlatformTitleUsagePoint>,
+    onPlatformClick: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = StudioTheme.colors
+    StudioCard(modifier = modifier.testTag("platform_title_usage_card")) {
+        StudioSectionHeader(
+            title = "Platform-wise Title Usage",
+            subtitle = "Used, partially used & unused packages by platform",
+            icon = Icons.Rounded.BarChart,
+            iconTint = colors.primary
+        )
+
+        Spacer(modifier = Modifier.height(StudioSpacing.sm))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            UsageLegendDot(color = colors.success, label = "Used")
+            UsageLegendDot(color = colors.warning, label = "Partial")
+            UsageLegendDot(color = colors.cyan, label = "Unused")
+        }
+
+        Spacer(modifier = Modifier.height(StudioSpacing.md))
+
+        if (platforms.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(100.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "No platform title records yet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textMuted
+                )
+            }
+        } else {
+            val maxTotal = remember(platforms) { (platforms.maxOfOrNull { it.totalCount } ?: 0).coerceAtLeast(1) }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                platforms.forEach { point ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(StudioRadius.sm))
+                            .clickable { onPlatformClick(point.platform) }
+                            .padding(vertical = 4.dp, horizontal = 4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = point.platform,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (point.isCustomPlatform) {
+                                    StudioBadge(text = "Custom", color = colors.violet)
+                                }
+                            }
+                            Text(
+                                text = "${point.usedCount}U • ${point.partialCount}P • ${point.unusedCount}Un (${point.totalCount})",
+                                fontFamily = JetBrainsMonoFamily,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textSecondary
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(10.dp)
+                                .clip(RoundedCornerShape(StudioRadius.pill))
+                                .background(colors.chartTrack)
+                        ) {
+                            if (point.totalCount > 0) {
+                                val overallFraction = (point.totalCount.toFloat() / maxTotal.toFloat()).coerceIn(0.08f, 1f)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth(overallFraction)
+                                        .height(10.dp)
+                                        .clip(RoundedCornerShape(StudioRadius.pill))
+                                ) {
+                                    if (point.usedCount > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(point.usedCount.toFloat())
+                                                .height(10.dp)
+                                                .background(colors.success)
+                                        )
+                                    }
+                                    if (point.partialCount > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(point.partialCount.toFloat())
+                                                .height(10.dp)
+                                                .background(colors.warning)
+                                        )
+                                    }
+                                    if (point.unusedCount > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(point.unusedCount.toFloat())
+                                                .height(10.dp)
+                                                .background(colors.cyan)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UsageLegendDot(color: Color, label: String) {
+    val colors = StudioTheme.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(9.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.textSecondary
+        )
+    }
+}
+

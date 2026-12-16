@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import com.example.data.local.dao.CreatorDao
+import com.example.data.local.entity.CustomPlatformEntity
 import com.example.data.local.entity.IdeaEntity
 import com.example.data.local.entity.NoteEntity
 import com.example.data.local.entity.ResearchEntity
@@ -9,6 +10,7 @@ import com.example.data.local.entity.ScriptEntity
 import com.example.data.local.entity.TaskEntity
 import com.example.data.local.entity.ThumbnailPlanEntity
 import com.example.data.local.entity.TitleBankEntity
+import com.example.data.local.entity.TitleComponentType
 import com.example.data.local.entity.VideoProjectEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -47,6 +49,142 @@ class CreatorRepository(private val dao: CreatorDao) {
     suspend fun insertTitle(title: TitleBankEntity): Long = withContext(Dispatchers.IO) { dao.insertTitle(title) }
     suspend fun updateTitle(title: TitleBankEntity) = withContext(Dispatchers.IO) { dao.updateTitle(title) }
     suspend fun deleteTitle(title: TitleBankEntity) = withContext(Dispatchers.IO) { dao.deleteTitle(title) }
+
+    suspend fun markFullTitlePackageUsed(
+        item: TitleBankEntity,
+        now: Long = System.currentTimeMillis()
+    ): TitleBankEntity = withContext(Dispatchers.IO) {
+        val updated = item.copy(
+            isTitleUsed = true,
+            isDescriptionUsed = true,
+            isHashtagsUsed = true,
+            isSeoTagsUsed = true,
+            titleUsedAt = if (item.isTitleUsed) (item.titleUsedAt ?: now) else now,
+            descriptionUsedAt = if (item.isDescriptionUsed) (item.descriptionUsedAt ?: now) else now,
+            hashtagsUsedAt = if (item.isHashtagsUsed) (item.hashtagsUsedAt ?: now) else now,
+            seoTagsUsedAt = if (item.isSeoTagsUsed) (item.seoTagsUsedAt ?: now) else now,
+            completedUsedAt = now,
+            updatedAt = now
+        )
+        dao.updateTitle(updated)
+        updated
+    }
+
+    suspend fun toggleTitleComponentUsed(
+        item: TitleBankEntity,
+        component: TitleComponentType,
+        used: Boolean,
+        now: Long = System.currentTimeMillis()
+    ): TitleBankEntity = withContext(Dispatchers.IO) {
+        val intermediate = when (component) {
+            TitleComponentType.TITLE -> item.copy(
+                isTitleUsed = used,
+                titleUsedAt = if (used) now else item.titleUsedAt
+            )
+            TitleComponentType.DESCRIPTION -> item.copy(
+                isDescriptionUsed = used,
+                descriptionUsedAt = if (used) now else item.descriptionUsedAt
+            )
+            TitleComponentType.HASHTAGS -> item.copy(
+                isHashtagsUsed = used,
+                hashtagsUsedAt = if (used) now else item.hashtagsUsedAt
+            )
+            TitleComponentType.SEO_TAGS -> item.copy(
+                isSeoTagsUsed = used,
+                seoTagsUsedAt = if (used) now else item.seoTagsUsedAt
+            )
+        }
+        val completedAt = if (intermediate.isFullyUsed) now else intermediate.completedUsedAt
+        val updated = intermediate.copy(
+            completedUsedAt = completedAt,
+            updatedAt = now
+        )
+        dao.updateTitle(updated)
+        updated
+    }
+
+    suspend fun undoAllTitleUsage(
+        item: TitleBankEntity,
+        now: Long = System.currentTimeMillis()
+    ): TitleBankEntity = withContext(Dispatchers.IO) {
+        // Retain historical usage timestamps instead of erasing history
+        val updated = item.copy(
+            isTitleUsed = false,
+            isDescriptionUsed = false,
+            isHashtagsUsed = false,
+            isSeoTagsUsed = false,
+            updatedAt = now
+        )
+        dao.updateTitle(updated)
+        updated
+    }
+
+    // Custom Platforms
+    val allCustomPlatforms: Flow<List<CustomPlatformEntity>> = dao.getAllCustomPlatforms()
+
+    suspend fun countTitlesForPlatform(platformName: String): Int = withContext(Dispatchers.IO) {
+        dao.countTitlesForPlatform(platformName)
+    }
+
+    suspend fun addCustomPlatform(rawName: String): Result<Long> = withContext(Dispatchers.IO) {
+        val trimmed = rawName.trim()
+        if (trimmed.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Platform name cannot be empty"))
+        }
+        if (BUILT_IN_TITLE_PLATFORM_FILTERS.any { it.equals(trimmed, ignoreCase = true) }) {
+            return@withContext Result.failure(IllegalArgumentException("'$trimmed' is already a built-in platform"))
+        }
+        if (dao.getCustomPlatformByName(trimmed) != null) {
+            return@withContext Result.failure(IllegalArgumentException("Platform '$trimmed' already exists"))
+        }
+        val now = System.currentTimeMillis()
+        val id = dao.insertCustomPlatform(
+            CustomPlatformEntity(name = trimmed, createdAt = now, updatedAt = now)
+        )
+        Result.success(id)
+    }
+
+    suspend fun renameCustomPlatform(
+        platform: CustomPlatformEntity,
+        newRawName: String,
+        updateAssociatedTitles: Boolean = true
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val trimmed = newRawName.trim()
+        if (trimmed.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Platform name cannot be empty"))
+        }
+        if (BUILT_IN_TITLE_PLATFORM_FILTERS.any { it.equals(trimmed, ignoreCase = true) }) {
+            return@withContext Result.failure(IllegalArgumentException("'$trimmed' is already a built-in platform"))
+        }
+        val conflict = dao.getCustomPlatformByName(trimmed)
+        if (conflict != null && conflict.id != platform.id) {
+            return@withContext Result.failure(IllegalArgumentException("Platform '$trimmed' already exists"))
+        }
+        val now = System.currentTimeMillis()
+        dao.updateCustomPlatform(platform.copy(name = trimmed, updatedAt = now))
+        if (updateAssociatedTitles && platform.name != trimmed) {
+            dao.reassignTitlePlatform(platform.name, trimmed, now)
+        }
+        Result.success(Unit)
+    }
+
+    suspend fun deleteCustomPlatform(
+        platform: CustomPlatformEntity,
+        reassignToPlatform: String?
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val target = reassignToPlatform?.trim()
+        if (!target.isNullOrBlank() && !target.equals(platform.name, ignoreCase = true)) {
+            dao.reassignTitlePlatform(platform.name, target, now)
+        }
+        dao.deleteCustomPlatform(platform)
+        Result.success(Unit)
+    }
+
+    companion object {
+        val BUILT_IN_TITLE_PLATFORMS = listOf("YouTube", "AtoPlay", "Bideo", "Soraivy", "Custom")
+        val BUILT_IN_TITLE_PLATFORM_FILTERS = listOf("All") + BUILT_IN_TITLE_PLATFORMS
+    }
 
     // Ideas
     val allIdeas: Flow<List<IdeaEntity>> = dao.getAllIdeas()
@@ -109,10 +247,10 @@ class CreatorRepository(private val dao: CreatorDao) {
     suspend fun updateResource(resource: ResourceEntity) = withContext(Dispatchers.IO) { dao.updateResource(resource) }
     suspend fun deleteResource(resource: ResourceEntity) = withContext(Dispatchers.IO) { dao.deleteResource(resource) }
 
-    // Data Export to JSON (runs on Dispatchers.IO, covers all 9 entities)
+    // Data Export to JSON (runs on Dispatchers.IO, covers all studio entities + custom platforms)
     suspend fun exportAllDataAsJson(): String = withContext(Dispatchers.IO) {
         val root = JSONObject()
-        root.put("version", 2)
+        root.put("version", 3)
         root.put("appName", "Creator Notes Studio")
         root.put("exportTime", System.currentTimeMillis())
 
@@ -134,6 +272,17 @@ class CreatorRepository(private val dao: CreatorDao) {
         }
         root.put("notes", notesArray)
 
+        val customPlatforms = dao.getAllCustomPlatformsDirect()
+        val customPlatformsArray = JSONArray()
+        for (cp in customPlatforms) {
+            customPlatformsArray.put(JSONObject().apply {
+                put("name", cp.name)
+                put("createdAt", cp.createdAt)
+                put("updatedAt", cp.updatedAt)
+            })
+        }
+        root.put("customPlatforms", customPlatformsArray)
+
         val titles = dao.getAllTitlesDirect()
         val titlesArray = JSONArray()
         for (t in titles) {
@@ -146,9 +295,20 @@ class CreatorRepository(private val dao: CreatorDao) {
                 put("keywords", t.keywords)
                 put("platform", t.platform)
                 put("category", t.category)
+                put("videoLink", t.videoLink)
                 put("status", t.status)
+                put("notes", t.notes)
                 put("createdAt", t.createdAt)
                 put("updatedAt", t.updatedAt)
+                put("isTitleUsed", t.isTitleUsed)
+                put("isDescriptionUsed", t.isDescriptionUsed)
+                put("isHashtagsUsed", t.isHashtagsUsed)
+                put("isSeoTagsUsed", t.isSeoTagsUsed)
+                t.titleUsedAt?.let { put("titleUsedAt", it) }
+                t.descriptionUsedAt?.let { put("descriptionUsedAt", it) }
+                t.hashtagsUsedAt?.let { put("hashtagsUsedAt", it) }
+                t.seoTagsUsedAt?.let { put("seoTagsUsedAt", it) }
+                t.completedUsedAt?.let { put("completedUsedAt", it) }
             })
         }
         root.put("titles", titlesArray)
@@ -315,11 +475,33 @@ class CreatorRepository(private val dao: CreatorDao) {
                 count += list.size
             }
 
+            if (root.has("customPlatforms")) {
+                val array = root.getJSONArray("customPlatforms")
+                val toInsert = mutableListOf<CustomPlatformEntity>()
+                for (i in 0 until array.length()) {
+                    val obj = array.getJSONObject(i)
+                    val name = obj.optString("name", "").trim()
+                    if (name.isNotBlank() && dao.getCustomPlatformByName(name) == null) {
+                        toInsert.add(
+                            CustomPlatformEntity(
+                                name = name,
+                                createdAt = obj.optLong("createdAt", now).takeIf { it > 0L } ?: now,
+                                updatedAt = obj.optLong("updatedAt", now).takeIf { it > 0L } ?: now
+                            )
+                        )
+                    }
+                }
+                if (toInsert.isNotEmpty()) dao.insertAllCustomPlatforms(toInsert)
+                count += toInsert.size
+            }
+
             if (root.has("titles")) {
                 val array = root.getJSONArray("titles")
                 val list = mutableListOf<TitleBankEntity>()
                 for (i in 0 until array.length()) {
                     val obj = array.getJSONObject(i)
+                    val rawCreated = obj.optLong("createdAt", 0L).takeIf { it > 0L } ?: 0L
+                    val rawUpdated = obj.optLong("updatedAt", 0L).takeIf { it > 0L } ?: rawCreated
                     list.add(
                         TitleBankEntity(
                             videoTitle = obj.optString("videoTitle", "Untitled Title"),
@@ -330,9 +512,20 @@ class CreatorRepository(private val dao: CreatorDao) {
                             keywords = obj.optString("keywords", ""),
                             platform = obj.optString("platform", "YouTube"),
                             category = obj.optString("category", "General"),
+                            videoLink = obj.optString("videoLink", ""),
                             status = obj.optString("status", "Idea"),
-                            createdAt = obj.optLong("createdAt", now).takeIf { it > 0 } ?: now,
-                            updatedAt = obj.optLong("updatedAt", now).takeIf { it > 0 } ?: now
+                            notes = obj.optString("notes", ""),
+                            createdAt = rawCreated,
+                            updatedAt = rawUpdated,
+                            isTitleUsed = obj.optBoolean("isTitleUsed", false),
+                            isDescriptionUsed = obj.optBoolean("isDescriptionUsed", false),
+                            isHashtagsUsed = obj.optBoolean("isHashtagsUsed", false),
+                            isSeoTagsUsed = obj.optBoolean("isSeoTagsUsed", false),
+                            titleUsedAt = obj.optLong("titleUsedAt", 0L).takeIf { it > 0L },
+                            descriptionUsedAt = obj.optLong("descriptionUsedAt", 0L).takeIf { it > 0L },
+                            hashtagsUsedAt = obj.optLong("hashtagsUsedAt", 0L).takeIf { it > 0L },
+                            seoTagsUsedAt = obj.optLong("seoTagsUsedAt", 0L).takeIf { it > 0L },
+                            completedUsedAt = obj.optLong("completedUsedAt", 0L).takeIf { it > 0L }
                         )
                     )
                 }
@@ -521,6 +714,7 @@ class CreatorRepository(private val dao: CreatorDao) {
     suspend fun clearAllData() = withContext(Dispatchers.IO) {
         dao.clearAllNotes()
         dao.clearAllTitles()
+        dao.clearAllCustomPlatforms()
         dao.clearAllIdeas()
         dao.clearAllScripts()
         dao.clearAllResearch()

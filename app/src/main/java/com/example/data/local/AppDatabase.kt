@@ -4,8 +4,10 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.local.dao.CreatorDao
+import com.example.data.local.entity.CustomPlatformEntity
 import com.example.data.local.entity.IdeaEntity
 import com.example.data.local.entity.NoteEntity
 import com.example.data.local.entity.ResearchEntity
@@ -23,6 +25,7 @@ import kotlinx.coroutines.launch
     entities = [
         NoteEntity::class,
         TitleBankEntity::class,
+        CustomPlatformEntity::class,
         IdeaEntity::class,
         ScriptEntity::class,
         ResearchEntity::class,
@@ -31,7 +34,7 @@ import kotlinx.coroutines.launch
         TaskEntity::class,
         ResourceEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -41,6 +44,30 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE title_bank ADD COLUMN isTitleUsed INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE title_bank ADD COLUMN isDescriptionUsed INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE title_bank ADD COLUMN isHashtagsUsed INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE title_bank ADD COLUMN isSeoTagsUsed INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE title_bank ADD COLUMN titleUsedAt INTEGER")
+                db.execSQL("ALTER TABLE title_bank ADD COLUMN descriptionUsedAt INTEGER")
+                db.execSQL("ALTER TABLE title_bank ADD COLUMN hashtagsUsedAt INTEGER")
+                db.execSQL("ALTER TABLE title_bank ADD COLUMN seoTagsUsedAt INTEGER")
+                db.execSQL("ALTER TABLE title_bank ADD COLUMN completedUsedAt INTEGER")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS custom_platforms (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        name TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -48,6 +75,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "creator_notes_studio.db"
                 )
+                    .addMigrations(MIGRATION_1_2)
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             super.onCreate(db)
@@ -57,7 +85,6 @@ abstract class AppDatabase : RoomDatabase() {
                             }
                         }
                     })
-                    .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance
                 instance

@@ -142,4 +142,83 @@ class AnalyticsCalculatorTest {
         assertEquals(1, ytCards[StatMetricKind.SCRIPTS]?.count)
         assertEquals(2, ytCards[StatMetricKind.PROJECTS]?.count)
     }
+
+    @Test
+    fun `title usage analytics handles empty state and computes exact usage, components, and custom platforms`() {
+        val emptyState = AnalyticsCalculator.calculateTitleUsageAnalytics(emptyList())
+        assertEquals(0, emptyState.totalPackages)
+        assertEquals(3, emptyState.circularMetrics.size)
+        emptyState.circularMetrics.forEach {
+            assertEquals(0f, it.percentage, 0.001f)
+            assertTrue(!it.percentage.isNaN())
+        }
+        assertTrue(emptyState.usageDistributionSlices.isEmpty())
+        assertEquals(4, emptyState.componentUsageBars.size)
+        emptyState.componentUsageBars.forEach { assertEquals(0, it.value) }
+
+        val customPlatforms = listOf(
+            com.example.data.local.entity.CustomPlatformEntity(id = 1, name = "BharatTube"),
+            com.example.data.local.entity.CustomPlatformEntity(id = 2, name = "Instagram")
+        )
+        val titles = listOf(
+            // Fully Used (4/4) on YouTube
+            TitleBankEntity(
+                id = 1,
+                videoTitle = "YT Full",
+                platform = "YouTube",
+                isTitleUsed = true,
+                isDescriptionUsed = true,
+                isHashtagsUsed = true,
+                isSeoTagsUsed = true
+            ),
+            // Partially Used (2/4) on BharatTube
+            TitleBankEntity(
+                id = 2,
+                videoTitle = "BT Partial",
+                platform = "BharatTube",
+                isTitleUsed = true,
+                isDescriptionUsed = false,
+                isHashtagsUsed = true,
+                isSeoTagsUsed = false
+            ),
+            // Unused (0/4) on BharatTube
+            TitleBankEntity(
+                id = 3,
+                videoTitle = "BT Unused",
+                platform = "BharatTube"
+            ),
+            // Unused (0/4) on AtoPlay
+            TitleBankEntity(
+                id = 4,
+                videoTitle = "AP Unused",
+                platform = "AtoPlay"
+            )
+        )
+
+        val stats = AnalyticsCalculator.calculateTitleUsageAnalytics(titles, customPlatforms)
+        assertEquals(4, stats.totalPackages)
+        assertEquals(1, stats.fullyUsedCount)
+        assertEquals(1, stats.partiallyUsedCount)
+        assertEquals(2, stats.unusedCount)
+
+        val rings = stats.circularMetrics.associateBy { it.id }
+        assertEquals(25f, rings["title_package_usage"]?.percentage ?: -1f, 0.01f)
+        assertEquals(50f, rings["title_package_unused"]?.percentage ?: -1f, 0.01f)
+        assertEquals(25f, rings["title_package_partial"]?.percentage ?: -1f, 0.01f)
+
+        val bars = stats.componentUsageBars.associateBy { it.label }
+        assertEquals(2, bars["Titles"]?.value)
+        assertEquals(1, bars["Descriptions"]?.value)
+        assertEquals(2, bars["Hashtags"]?.value)
+        assertEquals(1, bars["SEO Tags"]?.value)
+
+        val byPlatform = stats.platformUsageBreakdown.associateBy { it.platform }
+        assertEquals(1, byPlatform["YouTube"]?.usedCount)
+        assertEquals(0, byPlatform["YouTube"]?.unusedCount)
+        assertEquals(true, byPlatform["BharatTube"]?.isCustomPlatform)
+        assertEquals(1, byPlatform["BharatTube"]?.partialCount)
+        assertEquals(1, byPlatform["BharatTube"]?.unusedCount)
+        assertEquals(1, byPlatform["AtoPlay"]?.unusedCount)
+        assertEquals(0, byPlatform["Instagram"]?.totalCount)
+    }
 }

@@ -1,5 +1,7 @@
 package com.example.ui.analytics
 
+import com.example.data.local.entity.TitleUsageStatus
+
 enum class DateRangeFilter(val label: String, val days: Int) {
     LAST_7_DAYS("Last 7 Days", 7),
     LAST_30_DAYS("Last 30 Days", 30),
@@ -83,6 +85,28 @@ data class FunnelStageMetric(
     val percentageOfTotal: Float
 )
 
+data class PlatformTitleUsagePoint(
+    val platform: String,
+    val usedCount: Int,
+    val partialCount: Int,
+    val unusedCount: Int,
+    val isCustomPlatform: Boolean = false
+) {
+    val totalCount: Int
+        get() = usedCount + partialCount + unusedCount
+}
+
+data class TitleUsageAnalytics(
+    val totalPackages: Int = 0,
+    val unusedCount: Int = 0,
+    val partiallyUsedCount: Int = 0,
+    val fullyUsedCount: Int = 0,
+    val circularMetrics: List<CircularProgressMetric> = emptyList(),
+    val usageDistributionSlices: List<ChartSlice> = emptyList(),
+    val componentUsageBars: List<ChartBarPoint> = emptyList(),
+    val platformUsageBreakdown: List<PlatformTitleUsagePoint> = emptyList()
+)
+
 data class DashboardAnalyticsState(
     val filter: AnalyticsFilterState = AnalyticsFilterState(),
     val availablePlatforms: List<String> = listOf("All"),
@@ -99,7 +123,8 @@ data class DashboardAnalyticsState(
     val platformContentCreation: List<ChartBarPoint> = emptyList(),
     val contentTrendLine: List<ChartLinePoint> = emptyList(),
     val productionFunnel: List<FunnelStageMetric> = emptyList(),
-    val totalProjectsInFunnel: Int = 0
+    val totalProjectsInFunnel: Int = 0,
+    val titleUsageAnalytics: TitleUsageAnalytics = TitleUsageAnalytics()
 )
 
 /**
@@ -114,5 +139,6 @@ data class ScreenFilterRequest(
     val taskCompletionFilter: Boolean? = null,
     val projectStageFilter: Int? = null,
     val projectStatusFilter: String? = null,
+    val titleUsageFilter: TitleUsageStatus? = null,
     val requestNonce: Long = System.currentTimeMillis()
 )
