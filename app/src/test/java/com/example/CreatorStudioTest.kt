@@ -50,7 +50,7 @@ class CreatorStudioTest {
     fun `json export and import preserves all nine studio modules`() = runTest {
         repository.insertNote(NoteEntity(title = "Test Note", content = "Body", folder = "YouTube"))
         repository.insertTitle(TitleBankEntity(videoTitle = "Best Video Title", platform = "YouTube"))
-        repository.insertIdea(IdeaEntity(title = "Great Idea", priority = "High"))
+        repository.insertIdea(IdeaEntity(title = "Great Idea", description = "Detailed idea angle", priority = "High"))
         repository.insertScript(ScriptEntity(videoTitle = "Script 1", status = "Completed"))
         repository.insertVideoProject(VideoProjectEntity(title = "Project 1", currentStage = 5, status = "Scheduled"))
         repository.insertTask(TaskEntity(title = "Edit audio", isCompleted = true))
