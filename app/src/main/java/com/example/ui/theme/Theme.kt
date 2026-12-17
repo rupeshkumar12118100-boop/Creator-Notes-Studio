@@ -19,8 +19,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LocalPlannerStrings
 import com.example.ui.i18n.LocalStudioStrings
+import com.example.ui.i18n.PlannerStrings
 import com.example.ui.i18n.StudioStrings
+import com.example.ui.i18n.plannerStringsForLanguage
 import com.example.ui.i18n.stringsForLanguage
 
 private val DarkColorScheme = darkColorScheme(
@@ -91,6 +94,11 @@ object StudioTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalStudioStrings.current
+
+    val plannerStrings: PlannerStrings
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalPlannerStrings.current
 }
 
 @Composable
@@ -111,6 +119,7 @@ fun CreatorStudioTheme(
 
     val studioColors = if (darkTheme) DarkStudioColors else LightStudioColors
     val studioStrings = stringsForLanguage(language)
+    val plannerStrings = plannerStringsForLanguage(language)
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -126,7 +135,8 @@ fun CreatorStudioTheme(
 
     CompositionLocalProvider(
         LocalStudioColors provides studioColors,
-        LocalStudioStrings provides studioStrings
+        LocalStudioStrings provides studioStrings,
+        LocalPlannerStrings provides plannerStrings
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

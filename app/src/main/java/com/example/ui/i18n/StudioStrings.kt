@@ -44,6 +44,7 @@ interface StudioStrings {
     val navIdeas: String
     val navTitles: String
     val navTracker: String
+    val navPlanner: String
     val navScripts: String
     val navSettings: String
     val screenTitleDashboard: String
@@ -52,6 +53,7 @@ interface StudioStrings {
     val screenTitleTitles: String
     val screenTitleScripts: String
     val screenTitleProduction: String
+    val screenTitlePlanner: String
     val screenTitleAiAssistant: String
     val screenTitleResearch: String
     val screenTitleTasks: String

@@ -1,9 +1,15 @@
 package com.example.data.repository
 
 import com.example.data.local.dao.CreatorDao
+import com.example.data.local.dao.PlannerDao
+import com.example.data.local.entity.CalendarEventEntity
 import com.example.data.local.entity.CustomPlatformEntity
+import com.example.data.local.entity.ExternalTrendEntity
 import com.example.data.local.entity.IdeaEntity
+import com.example.data.local.entity.MasterVideoEntity
 import com.example.data.local.entity.NoteEntity
+import com.example.data.local.entity.PerformanceSnapshotEntity
+import com.example.data.local.entity.PlatformPublishingEntity
 import com.example.data.local.entity.ResearchEntity
 import com.example.data.local.entity.ResourceEntity
 import com.example.data.local.entity.ScriptEntity
@@ -11,6 +17,7 @@ import com.example.data.local.entity.TaskEntity
 import com.example.data.local.entity.ThumbnailPlanEntity
 import com.example.data.local.entity.TitleBankEntity
 import com.example.data.local.entity.TitleComponentType
+import com.example.data.local.entity.UploadTargetEntity
 import com.example.data.local.entity.VideoProjectEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -33,7 +40,10 @@ data class DashboardStats(
     val totalCompletedTasks: Int = 0
 )
 
-class CreatorRepository(private val dao: CreatorDao) {
+class CreatorRepository(
+    private val dao: CreatorDao,
+    private val plannerDao: PlannerDao? = null
+) {
 
     // Notes
     val activeNotes: Flow<List<NoteEntity>> = dao.getActiveNotes()
@@ -449,6 +459,136 @@ class CreatorRepository(private val dao: CreatorDao) {
         }
         root.put("resources", resourcesArray)
 
+        if (plannerDao != null) {
+            val masterVideosArray = JSONArray()
+            for (mv in plannerDao.getAllMasterVideosDirect()) {
+                masterVideosArray.put(JSONObject().apply {
+                    put("id", mv.id)
+                    put("title", mv.title)
+                    put("alternativeTitles", mv.alternativeTitles)
+                    put("description", mv.description)
+                    put("hashtags", mv.hashtags)
+                    put("seoTags", mv.seoTags)
+                    put("script", mv.script)
+                    put("thumbnail", mv.thumbnail)
+                    put("mainTopic", mv.mainTopic)
+                    put("subtopic", mv.subtopic)
+                    put("category", mv.category)
+                    put("contentFormat", mv.contentFormat)
+                    put("videoType", mv.videoType)
+                    put("researchNotes", mv.researchNotes)
+                    put("productionStatus", mv.productionStatus)
+                    mv.linkedTitleId?.let { put("linkedTitleId", it) }
+                    mv.linkedNoteId?.let { put("linkedNoteId", it) }
+                    mv.linkedIdeaId?.let { put("linkedIdeaId", it) }
+                    mv.linkedScriptId?.let { put("linkedScriptId", it) }
+                    put("createdAt", mv.createdAt)
+                    put("updatedAt", mv.updatedAt)
+                })
+            }
+            root.put("masterVideos", masterVideosArray)
+
+            val publishingArray = JSONArray()
+            for (pr in plannerDao.getAllPublishingRecordsDirect()) {
+                publishingArray.put(JSONObject().apply {
+                    put("id", pr.id)
+                    put("masterVideoId", pr.masterVideoId)
+                    put("platformName", pr.platformName)
+                    put("platformTitle", pr.platformTitle)
+                    put("platformDescription", pr.platformDescription)
+                    put("platformThumbnail", pr.platformThumbnail)
+                    pr.scheduledDate?.let { put("scheduledDate", it) }
+                    put("scheduledTime", pr.scheduledTime)
+                    pr.publishedDate?.let { put("publishedDate", it) }
+                    put("publishedTime", pr.publishedTime)
+                    put("videoUrl", pr.videoUrl)
+                    put("publishingStatus", pr.publishingStatus)
+                    put("views", pr.views)
+                    put("likes", pr.likes)
+                    put("comments", pr.comments)
+                    put("shares", pr.shares)
+                    put("followersGained", pr.followersGained)
+                    put("createdAt", pr.createdAt)
+                    put("updatedAt", pr.updatedAt)
+                })
+            }
+            root.put("platformPublishingRecords", publishingArray)
+
+            val snapshotsArray = JSONArray()
+            for (sn in plannerDao.getAllPerformanceSnapshotsDirect()) {
+                snapshotsArray.put(JSONObject().apply {
+                    put("publishingRecordId", sn.publishingRecordId)
+                    put("masterVideoId", sn.masterVideoId)
+                    put("platformName", sn.platformName)
+                    put("snapshotDate", sn.snapshotDate)
+                    put("views", sn.views)
+                    put("likes", sn.likes)
+                    put("comments", sn.comments)
+                    put("shares", sn.shares)
+                    put("followersGained", sn.followersGained)
+                    put("previousViews", sn.previousViews)
+                    put("viewsGained", sn.viewsGained)
+                    put("growthPercentage", sn.growthPercentage.toDouble())
+                    put("notes", sn.notes)
+                    put("createdAt", sn.createdAt)
+                })
+            }
+            root.put("performanceSnapshots", snapshotsArray)
+
+            val calendarArray = JSONArray()
+            for (ce in plannerDao.getAllCalendarEventsDirect()) {
+                calendarArray.put(JSONObject().apply {
+                    ce.masterVideoId?.let { put("masterVideoId", it) }
+                    ce.publishingRecordId?.let { put("publishingRecordId", it) }
+                    put("videoName", ce.videoName)
+                    put("topic", ce.topic)
+                    put("category", ce.category)
+                    put("platform", ce.platform)
+                    put("scheduledDate", ce.scheduledDate)
+                    put("scheduledTime", ce.scheduledTime)
+                    put("taskType", ce.taskType)
+                    put("priority", ce.priority)
+                    put("status", ce.status)
+                    put("notes", ce.notes)
+                    put("createdAt", ce.createdAt)
+                    put("updatedAt", ce.updatedAt)
+                })
+            }
+            root.put("calendarEvents", calendarArray)
+
+            val targetsArray = JSONArray()
+            for (ut in plannerDao.getAllUploadTargetsDirect()) {
+                targetsArray.put(JSONObject().apply {
+                    put("platformName", ut.platformName)
+                    put("targetType", ut.targetType)
+                    put("targetCount", ut.targetCount)
+                    put("updatedAt", ut.updatedAt)
+                })
+            }
+            root.put("uploadTargets", targetsArray)
+
+            val trendsArray = JSONArray()
+            for (tr in plannerDao.getAllExternalTrendsDirect()) {
+                trendsArray.put(JSONObject().apply {
+                    put("topicName", tr.topicName)
+                    put("platform", tr.platform)
+                    put("category", tr.category)
+                    put("researchSource", tr.researchSource)
+                    put("researchDate", tr.researchDate)
+                    put("trendDescription", tr.trendDescription)
+                    put("potentialAngle", tr.potentialAngle)
+                    put("priority", tr.priority)
+                    put("researchNotes", tr.researchNotes)
+                    put("status", tr.status)
+                    tr.linkedIdeaId?.let { put("linkedIdeaId", it) }
+                    tr.linkedMasterVideoId?.let { put("linkedMasterVideoId", it) }
+                    put("createdAt", tr.createdAt)
+                    put("updatedAt", tr.updatedAt)
+                })
+            }
+            root.put("externalTrends", trendsArray)
+        }
+
         root.toString(2)
     }
 
@@ -713,6 +853,188 @@ class CreatorRepository(private val dao: CreatorDao) {
                 count += list.size
             }
 
+            if (plannerDao != null) {
+                val masterIdMap = mutableMapOf<Long, Long>()
+                val recordIdMap = mutableMapOf<Long, Long>()
+
+                if (root.has("masterVideos")) {
+                    val array = root.getJSONArray("masterVideos")
+                    for (i in 0 until array.length()) {
+                        val obj = array.getJSONObject(i)
+                        val oldId = obj.optLong("id", 0L)
+                        val newId = plannerDao.insertMasterVideo(
+                            MasterVideoEntity(
+                                title = obj.optString("title", "Untitled Video"),
+                                alternativeTitles = obj.optString("alternativeTitles", ""),
+                                description = obj.optString("description", ""),
+                                hashtags = obj.optString("hashtags", ""),
+                                seoTags = obj.optString("seoTags", ""),
+                                script = obj.optString("script", ""),
+                                thumbnail = obj.optString("thumbnail", ""),
+                                mainTopic = obj.optString("mainTopic", ""),
+                                subtopic = obj.optString("subtopic", ""),
+                                category = obj.optString("category", "General"),
+                                contentFormat = obj.optString("contentFormat", "Step-by-Step Guide"),
+                                videoType = obj.optString("videoType", "Long Video"),
+                                researchNotes = obj.optString("researchNotes", ""),
+                                productionStatus = obj.optString("productionStatus", "Idea"),
+                                linkedTitleId = obj.optLong("linkedTitleId", 0L).takeIf { it > 0L },
+                                linkedNoteId = obj.optLong("linkedNoteId", 0L).takeIf { it > 0L },
+                                linkedIdeaId = obj.optLong("linkedIdeaId", 0L).takeIf { it > 0L },
+                                linkedScriptId = obj.optLong("linkedScriptId", 0L).takeIf { it > 0L },
+                                createdAt = obj.optLong("createdAt", now).takeIf { it > 0L } ?: now,
+                                updatedAt = obj.optLong("updatedAt", now).takeIf { it > 0L } ?: now
+                            )
+                        )
+                        if (oldId > 0L) masterIdMap[oldId] = newId
+                        count++
+                    }
+                }
+
+                if (root.has("platformPublishingRecords")) {
+                    val array = root.getJSONArray("platformPublishingRecords")
+                    for (i in 0 until array.length()) {
+                        val obj = array.getJSONObject(i)
+                        val oldRecId = obj.optLong("id", 0L)
+                        val oldMasterId = obj.optLong("masterVideoId", 0L)
+                        val resolvedMasterId = masterIdMap[oldMasterId] ?: continue
+                        val newRecId = plannerDao.insertPublishingRecord(
+                            PlatformPublishingEntity(
+                                masterVideoId = resolvedMasterId,
+                                platformName = obj.optString("platformName", "YouTube"),
+                                platformTitle = obj.optString("platformTitle", "Untitled"),
+                                platformDescription = obj.optString("platformDescription", ""),
+                                platformThumbnail = obj.optString("platformThumbnail", ""),
+                                scheduledDate = obj.optLong("scheduledDate", 0L).takeIf { it > 0L },
+                                scheduledTime = obj.optString("scheduledTime", ""),
+                                publishedDate = obj.optLong("publishedDate", 0L).takeIf { it > 0L },
+                                publishedTime = obj.optString("publishedTime", ""),
+                                videoUrl = obj.optString("videoUrl", ""),
+                                publishingStatus = obj.optString("publishingStatus", "Planned"),
+                                views = obj.optLong("views", 0L),
+                                likes = obj.optLong("likes", 0L),
+                                comments = obj.optLong("comments", 0L),
+                                shares = obj.optLong("shares", 0L),
+                                followersGained = obj.optLong("followersGained", 0L),
+                                createdAt = obj.optLong("createdAt", now).takeIf { it > 0L } ?: now,
+                                updatedAt = obj.optLong("updatedAt", now).takeIf { it > 0L } ?: now
+                            )
+                        )
+                        if (oldRecId > 0L) recordIdMap[oldRecId] = newRecId
+                        count++
+                    }
+                }
+
+                if (root.has("performanceSnapshots")) {
+                    val array = root.getJSONArray("performanceSnapshots")
+                    val list = mutableListOf<PerformanceSnapshotEntity>()
+                    for (i in 0 until array.length()) {
+                        val obj = array.getJSONObject(i)
+                        val resolvedRecId = recordIdMap[obj.optLong("publishingRecordId", 0L)] ?: continue
+                        val resolvedMasterId = masterIdMap[obj.optLong("masterVideoId", 0L)] ?: continue
+                        list.add(
+                            PerformanceSnapshotEntity(
+                                publishingRecordId = resolvedRecId,
+                                masterVideoId = resolvedMasterId,
+                                platformName = obj.optString("platformName", "YouTube"),
+                                snapshotDate = obj.optLong("snapshotDate", now).takeIf { it > 0L } ?: now,
+                                views = obj.optLong("views", 0L),
+                                likes = obj.optLong("likes", 0L),
+                                comments = obj.optLong("comments", 0L),
+                                shares = obj.optLong("shares", 0L),
+                                followersGained = obj.optLong("followersGained", 0L),
+                                previousViews = obj.optLong("previousViews", 0L),
+                                viewsGained = obj.optLong("viewsGained", 0L),
+                                growthPercentage = obj.optDouble("growthPercentage", 0.0).toFloat(),
+                                notes = obj.optString("notes", ""),
+                                createdAt = obj.optLong("createdAt", now).takeIf { it > 0L } ?: now
+                            )
+                        )
+                    }
+                    if (list.isNotEmpty()) plannerDao.insertAllPerformanceSnapshots(list)
+                    count += list.size
+                }
+
+                if (root.has("calendarEvents")) {
+                    val array = root.getJSONArray("calendarEvents")
+                    val list = mutableListOf<CalendarEventEntity>()
+                    for (i in 0 until array.length()) {
+                        val obj = array.getJSONObject(i)
+                        val oldMv = obj.optLong("masterVideoId", 0L).takeIf { it > 0L }
+                        val oldPr = obj.optLong("publishingRecordId", 0L).takeIf { it > 0L }
+                        list.add(
+                            CalendarEventEntity(
+                                masterVideoId = oldMv?.let { masterIdMap[it] },
+                                publishingRecordId = oldPr?.let { recordIdMap[it] },
+                                videoName = obj.optString("videoName", "Scheduled Task"),
+                                topic = obj.optString("topic", ""),
+                                category = obj.optString("category", "General"),
+                                platform = obj.optString("platform", "YouTube"),
+                                scheduledDate = obj.optLong("scheduledDate", now).takeIf { it > 0L } ?: now,
+                                scheduledTime = obj.optString("scheduledTime", "10:00"),
+                                taskType = obj.optString("taskType", "Video Creation"),
+                                priority = obj.optString("priority", "Medium"),
+                                status = obj.optString("status", "Planned"),
+                                notes = obj.optString("notes", ""),
+                                createdAt = obj.optLong("createdAt", now).takeIf { it > 0L } ?: now,
+                                updatedAt = obj.optLong("updatedAt", now).takeIf { it > 0L } ?: now
+                            )
+                        )
+                    }
+                    if (list.isNotEmpty()) plannerDao.insertAllCalendarEvents(list)
+                    count += list.size
+                }
+
+                if (root.has("uploadTargets")) {
+                    val array = root.getJSONArray("uploadTargets")
+                    for (i in 0 until array.length()) {
+                        val obj = array.getJSONObject(i)
+                        val plat = obj.optString("platformName", "ALL")
+                        val type = obj.optString("targetType", "DAILY")
+                        val existing = plannerDao.getUploadTarget(plat, type)
+                        plannerDao.insertUploadTarget(
+                            UploadTargetEntity(
+                                id = existing?.id ?: 0L,
+                                platformName = plat,
+                                targetType = type,
+                                targetCount = obj.optInt("targetCount", 1),
+                                updatedAt = obj.optLong("updatedAt", now).takeIf { it > 0L } ?: now
+                            )
+                        )
+                        count++
+                    }
+                }
+
+                if (root.has("externalTrends")) {
+                    val array = root.getJSONArray("externalTrends")
+                    val list = mutableListOf<ExternalTrendEntity>()
+                    for (i in 0 until array.length()) {
+                        val obj = array.getJSONObject(i)
+                        val oldMv = obj.optLong("linkedMasterVideoId", 0L).takeIf { it > 0L }
+                        list.add(
+                            ExternalTrendEntity(
+                                topicName = obj.optString("topicName", "Trend Topic"),
+                                platform = obj.optString("platform", "YouTube"),
+                                category = obj.optString("category", "General"),
+                                researchSource = obj.optString("researchSource", ""),
+                                researchDate = obj.optLong("researchDate", now).takeIf { it > 0L } ?: now,
+                                trendDescription = obj.optString("trendDescription", ""),
+                                potentialAngle = obj.optString("potentialAngle", ""),
+                                priority = obj.optString("priority", "Medium"),
+                                researchNotes = obj.optString("researchNotes", ""),
+                                status = obj.optString("status", "New"),
+                                linkedIdeaId = obj.optLong("linkedIdeaId", 0L).takeIf { it > 0L },
+                                linkedMasterVideoId = oldMv?.let { masterIdMap[it] },
+                                createdAt = obj.optLong("createdAt", now).takeIf { it > 0L } ?: now,
+                                updatedAt = obj.optLong("updatedAt", now).takeIf { it > 0L } ?: now
+                            )
+                        )
+                    }
+                    if (list.isNotEmpty()) plannerDao.insertAllExternalTrends(list)
+                    count += list.size
+                }
+            }
+
             Result.success(count)
         } catch (e: Exception) {
             Result.failure(e)
@@ -730,5 +1052,11 @@ class CreatorRepository(private val dao: CreatorDao) {
         dao.clearAllVideoProjects()
         dao.clearAllTasks()
         dao.clearAllResources()
+        plannerDao?.clearAllPerformanceSnapshots()
+        plannerDao?.clearAllPublishingRecords()
+        plannerDao?.clearAllCalendarEvents()
+        plannerDao?.clearAllUploadTargets()
+        plannerDao?.clearAllExternalTrends()
+        plannerDao?.clearAllMasterVideos()
     }
 }

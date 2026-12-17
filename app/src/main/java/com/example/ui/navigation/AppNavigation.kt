@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Lightbulb
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Title
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Description
@@ -74,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.i18n.StudioStrings
+import com.example.ui.planner.CreatorPlannerScreen
 import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.GlobalSearchScreen
@@ -102,7 +105,8 @@ enum class MainDestination(
     NOTES("notes", "Notes", Icons.Rounded.Description, Icons.Outlined.Description),
     IDEAS("ideas", "Ideas", Icons.Rounded.Lightbulb, Icons.Outlined.Lightbulb),
     TITLES("titles", "Titles", Icons.Rounded.Title, Icons.Outlined.Title),
-    PRODUCTION("production", "Tracker", Icons.Rounded.Movie, Icons.Outlined.Movie);
+    PRODUCTION("production", "Tracker", Icons.Rounded.Movie, Icons.Outlined.Movie),
+    PLANNER("planner", "Planner", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth);
 
     fun localizedTitle(strings: StudioStrings): String = when (this) {
         DASHBOARD -> strings.navDashboard
@@ -110,6 +114,7 @@ enum class MainDestination(
         IDEAS -> strings.navIdeas
         TITLES -> strings.navTitles
         PRODUCTION -> strings.navTracker
+        PLANNER -> strings.navPlanner
     }
 }
 
@@ -158,6 +163,7 @@ fun AppNavigation(
         "titles" -> strings.screenTitleTitles
         "scripts" -> strings.screenTitleScripts
         "production" -> strings.screenTitleProduction
+        "planner" -> strings.screenTitlePlanner
         "ai_assistant" -> strings.screenTitleAiAssistant
         "research" -> strings.screenTitleResearch
         "tasks" -> strings.screenTitleTasks
@@ -203,6 +209,7 @@ fun AppNavigation(
                         NavigationRailItem(
                             selected = selected,
                             onClick = { currentScreen = destination.route },
+                            modifier = Modifier.testTag("nav_item_${destination.route}"),
                             icon = {
                                 Icon(
                                     imageVector = if (selected) destination.activeIcon else destination.inactiveIcon,
@@ -382,7 +389,7 @@ fun AppNavigation(
                                         label = {
                                             Text(
                                                 text = destLabel,
-                                                fontSize = 11.sp,
+                                                fontSize = 10.sp,
                                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -472,6 +479,7 @@ fun AppNavigation(
                             showAddDialogInitially = showAddProjectDialog,
                             onDismissAddDialog = { showAddProjectDialog = false }
                         )
+                        "planner" -> CreatorPlannerScreen(viewModel = viewModel)
                         "ai_assistant" -> AiAssistantScreen(
                             viewModel = viewModel,
                             onNavigateToSettings = { currentScreen = "settings" }

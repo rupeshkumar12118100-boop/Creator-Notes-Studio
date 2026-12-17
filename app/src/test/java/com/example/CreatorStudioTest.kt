@@ -245,9 +245,9 @@ class CreatorStudioTest {
         v1Helper.writableDatabase.close()
         v1Helper.close()
 
-        // Open with v2 Room database + MIGRATION_1_2
+        // Open with current Room database + MIGRATION_1_2 + MIGRATION_2_3
         val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-            .addMigrations(AppDatabase.MIGRATION_1_2)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
 

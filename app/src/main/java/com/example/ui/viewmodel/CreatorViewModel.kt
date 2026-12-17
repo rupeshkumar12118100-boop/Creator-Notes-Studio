@@ -6,27 +6,41 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ai.GeminiService
 import com.example.data.local.AppDatabase
+import com.example.data.local.entity.CalendarEventEntity
 import com.example.data.local.entity.CustomPlatformEntity
+import com.example.data.local.entity.ExternalTrendEntity
 import com.example.data.local.entity.IdeaEntity
+import com.example.data.local.entity.MasterVideoEntity
 import com.example.data.local.entity.NoteEntity
+import com.example.data.local.entity.PerformanceSnapshotEntity
+import com.example.data.local.entity.PlatformPublishingEntity
 import com.example.data.local.entity.ResearchEntity
 import com.example.data.local.entity.ResourceEntity
 import com.example.data.local.entity.ScriptEntity
+import com.example.data.local.entity.TargetPeriodType
 import com.example.data.local.entity.TaskEntity
 import com.example.data.local.entity.ThumbnailPlanEntity
 import com.example.data.local.entity.TitleBankEntity
 import com.example.data.local.entity.TitleComponentType
+import com.example.data.local.entity.UploadTargetEntity
 import com.example.data.local.entity.VideoProjectEntity
 import com.example.data.repository.CreatorRepository
 import com.example.data.repository.DashboardStats
+import com.example.data.repository.PlannerRepository
 import com.example.ui.analytics.AnalyticsCalculator
 import com.example.ui.analytics.AnalyticsFilterState
 import com.example.ui.analytics.DashboardAnalyticsState
 import com.example.ui.analytics.DateRangeFilter
 import com.example.ui.analytics.ScreenFilterRequest
 import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.PlannerStrings
 import com.example.ui.i18n.StudioStrings
+import com.example.ui.i18n.plannerStringsForLanguage
 import com.example.ui.i18n.stringsForLanguage
+import com.example.ui.planner.PlannerAnalyticsEngine
+import com.example.ui.planner.PlannerDashboardState
+import com.example.ui.planner.SmartRecommendationEngine
+import com.example.ui.planner.SmartRecommendationItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -91,10 +105,27 @@ private data class AnalyticsPrefsBundle(
     val language: AppLanguage
 )
 
+private data class PlannerCoreBundle(
+    val masterVideos: List<MasterVideoEntity>,
+    val publishingRecords: List<PlatformPublishingEntity>,
+    val snapshots: List<PerformanceSnapshotEntity>,
+    val calendarEvents: List<CalendarEventEntity>,
+    val uploadTargets: List<UploadTargetEntity>
+)
+
+private data class PlannerMetaBundle(
+    val trends: List<ExternalTrendEntity>,
+    val customPlatforms: List<CustomPlatformEntity>,
+    val selectedPlatform: String,
+    val selectedVideoFilterId: Long?,
+    val language: AppLanguage
+)
+
 @OptIn(FlowPreview::class)
 class CreatorViewModel(application: Application) : AndroidViewModel(application) {
     private val database = AppDatabase.getInstance(application)
-    val repository = CreatorRepository(database.creatorDao())
+    val repository = CreatorRepository(database.creatorDao(), database.plannerDao())
+    val plannerRepository = PlannerRepository(database.plannerDao(), database.creatorDao())
     val geminiService = GeminiService(application)
 
     private val studioPrefs = application.getSharedPreferences("creator_studio_prefs", Context.MODE_PRIVATE)
@@ -107,6 +138,9 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
 
     private val currentStrings: StudioStrings
         get() = stringsForLanguage(_appLanguage.value)
+
+    private val currentPlannerStrings: PlannerStrings
+        get() = plannerStringsForLanguage(_appLanguage.value)
 
     fun setAppLanguage(language: AppLanguage) {
         if (_appLanguage.value == language) return
@@ -212,6 +246,132 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
     val allResources: StateFlow<List<ResourceEntity>> = repository.allResources.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
     )
+
+    // Creator Planner Data Streams
+    val allMasterVideos: StateFlow<List<MasterVideoEntity>> = plannerRepository.allMasterVideos.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
+    )
+
+    val allPublishingRecords: StateFlow<List<PlatformPublishingEntity>> = plannerRepository.allPublishingRecords.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
+    )
+
+    val allPerformanceSnapshots: StateFlow<List<PerformanceSnapshotEntity>> = plannerRepository.allPerformanceSnapshots.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
+    )
+
+    val allCalendarEvents: StateFlow<List<CalendarEventEntity>> = plannerRepository.allCalendarEvents.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
+    )
+
+    val allUploadTargets: StateFlow<List<UploadTargetEntity>> = plannerRepository.allUploadTargets.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
+    )
+
+    val allExternalTrends: StateFlow<List<ExternalTrendEntity>> = plannerRepository.allExternalTrends.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
+    )
+
+    private val _selectedIntelligencePlatform = MutableStateFlow("YouTube")
+    val selectedIntelligencePlatform: StateFlow<String> = _selectedIntelligencePlatform.asStateFlow()
+
+    fun setSelectedIntelligencePlatform(platform: String) {
+        _selectedIntelligencePlatform.value = platform
+    }
+
+    private val _selectedPerformanceVideoId = MutableStateFlow<Long?>(null)
+    val selectedPerformanceVideoId: StateFlow<Long?> = _selectedPerformanceVideoId.asStateFlow()
+
+    fun setSelectedPerformanceVideoId(masterVideoId: Long?) {
+        _selectedPerformanceVideoId.value = masterVideoId
+    }
+
+    private val plannerCoreFlow = combine(
+        plannerRepository.allMasterVideos,
+        plannerRepository.allPublishingRecords,
+        plannerRepository.allPerformanceSnapshots,
+        plannerRepository.allCalendarEvents,
+        plannerRepository.allUploadTargets
+    ) { masterVideos, records, snapshots, events, targets ->
+        PlannerCoreBundle(masterVideos, records, snapshots, events, targets)
+    }
+
+    private val plannerMetaFlow = combine(
+        plannerRepository.allExternalTrends,
+        repository.allCustomPlatforms,
+        _selectedIntelligencePlatform,
+        _selectedPerformanceVideoId,
+        _appLanguage
+    ) { trends, customPlatforms, selectedPlatform, selectedVideoId, lang ->
+        PlannerMetaBundle(trends, customPlatforms, selectedPlatform, selectedVideoId, lang)
+    }
+
+    val plannerDashboardState: StateFlow<PlannerDashboardState> = combine(
+        plannerCoreFlow,
+        plannerMetaFlow
+    ) { core, meta ->
+        val pStrings = plannerStringsForLanguage(meta.language)
+        val platforms = PlannerAnalyticsEngine.collectAvailablePlatforms(
+            customPlatforms = meta.customPlatforms.map { it.name },
+            records = core.publishingRecords,
+            events = core.calendarEvents,
+            targets = core.uploadTargets
+        )
+        val activePlatform = if (platforms.any { it.equals(meta.selectedPlatform, ignoreCase = true) }) {
+            meta.selectedPlatform
+        } else {
+            platforms.firstOrNull() ?: "YouTube"
+        }
+        val now = System.currentTimeMillis()
+        PlannerDashboardState(
+            availablePlatforms = platforms,
+            overview = PlannerAnalyticsEngine.buildOverviewStats(
+                masterVideos = core.masterVideos,
+                publishingRecords = core.publishingRecords,
+                calendarEvents = core.calendarEvents,
+                uploadTargets = core.uploadTargets,
+                strings = pStrings,
+                nowMillis = now
+            ),
+            selectedPlatformReport = PlannerAnalyticsEngine.buildPlatformAnalytics(
+                selectedPlatform = activePlatform,
+                masterVideos = core.masterVideos,
+                publishingRecords = core.publishingRecords,
+                snapshots = core.snapshots,
+                nowMillis = now
+            ),
+            targetProgressList = PlannerAnalyticsEngine.buildTargetProgressList(
+                platforms = platforms,
+                publishingRecords = core.publishingRecords,
+                uploadTargets = core.uploadTargets,
+                nowMillis = now
+            ),
+            queues = PlannerAnalyticsEngine.buildQueues(
+                masterVideos = core.masterVideos,
+                publishingRecords = core.publishingRecords,
+                calendarEvents = core.calendarEvents,
+                nowMillis = now
+            ),
+            recommendationReport = SmartRecommendationEngine.analyzeAndRecommend(
+                masterVideos = core.masterVideos,
+                publishingRecords = core.publishingRecords,
+                snapshots = core.snapshots,
+                strings = pStrings
+            ),
+            comparisonRows = PlannerAnalyticsEngine.buildComparisonRows(
+                masterVideos = core.masterVideos,
+                publishingRecords = core.publishingRecords,
+                snapshots = core.snapshots
+            ),
+            trendSummaryPoints = PlannerAnalyticsEngine.buildSnapshotTrendLine(
+                snapshots = core.snapshots,
+                filterMasterVideoId = meta.selectedVideoFilterId
+            ),
+            activeTrendsCount = meta.trends.count { it.status != "Completed" && it.status != "Expired" }
+        )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PlannerDashboardState())
 
     private val primaryEntitiesFlow = combine(
         repository.activeNotes,
@@ -720,5 +880,141 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
         } catch (e: Exception) {
             emitFeedback(e.message ?: "Failed to clear data")
         }
+    }
+
+    // ==================== CREATOR PLANNER ACTIONS ====================
+
+    fun saveMasterVideo(video: MasterVideoEntity, onSaved: (Long) -> Unit = {}) = viewModelScope.launch {
+        try {
+            val savedId = plannerRepository.saveMasterVideo(video)
+            emitFeedback(currentPlannerStrings.fbMasterVideoSaved)
+            onSaved(savedId)
+        } catch (e: Exception) {
+            emitFeedback(e.message ?: currentStrings.feedbackOperationFailed)
+        }
+    }
+
+    fun deleteMasterVideo(video: MasterVideoEntity) = runSafely(currentPlannerStrings.fbMasterVideoDeleted) {
+        plannerRepository.deleteMasterVideo(video)
+    }
+
+    fun createMasterVideoFromIdea(idea: IdeaEntity, onSaved: (Long) -> Unit = {}) = viewModelScope.launch {
+        try {
+            val id = plannerRepository.createMasterVideoFromIdea(idea)
+            emitFeedback(currentPlannerStrings.fbMasterVideoCreatedFromIdea)
+            onSaved(id)
+        } catch (e: Exception) {
+            emitFeedback(e.message ?: currentStrings.feedbackOperationFailed)
+        }
+    }
+
+    fun createMasterVideoFromTitle(titleItem: TitleBankEntity, onSaved: (Long) -> Unit = {}) = viewModelScope.launch {
+        try {
+            val id = plannerRepository.createMasterVideoFromTitle(titleItem)
+            emitFeedback(currentPlannerStrings.fbMasterVideoCreatedFromTitle)
+            onSaved(id)
+        } catch (e: Exception) {
+            emitFeedback(e.message ?: currentStrings.feedbackOperationFailed)
+        }
+    }
+
+    fun savePublishingRecord(record: PlatformPublishingEntity, onSaved: (Long) -> Unit = {}) = viewModelScope.launch {
+        try {
+            val id = plannerRepository.savePublishingRecord(record)
+            emitFeedback(currentPlannerStrings.fbPublishRecordSaved)
+            onSaved(id)
+        } catch (e: Exception) {
+            emitFeedback(e.message ?: currentStrings.feedbackOperationFailed)
+        }
+    }
+
+    fun deletePublishingRecord(record: PlatformPublishingEntity) = runSafely(currentPlannerStrings.fbPublishRecordDeleted) {
+        plannerRepository.deletePublishingRecord(record)
+    }
+
+    fun confirmPublishingRecordPublished(record: PlatformPublishingEntity) = runSafely(currentPlannerStrings.fbMarkedPublished) {
+        plannerRepository.confirmPublishingRecordPublished(record)
+    }
+
+    fun recordPerformanceSnapshot(
+        record: PlatformPublishingEntity,
+        views: Long,
+        likes: Long,
+        comments: Long,
+        shares: Long,
+        followersGained: Long,
+        notes: String = ""
+    ) = runSafely(currentPlannerStrings.fbSnapshotSaved) {
+        plannerRepository.recordPerformanceSnapshot(
+            record = record,
+            newViews = views,
+            newLikes = likes,
+            newComments = comments,
+            newShares = shares,
+            newFollowersGained = followersGained,
+            notes = notes
+        )
+    }
+
+    fun saveCalendarEvent(event: CalendarEventEntity) = runSafely(currentPlannerStrings.fbCalendarEventSaved) {
+        plannerRepository.saveCalendarEvent(event)
+    }
+
+    fun rescheduleCalendarEvent(event: CalendarEventEntity, newDateMillis: Long, newTime: String = event.scheduledTime) =
+        runSafely(currentPlannerStrings.fbCalendarEventRescheduled) {
+            plannerRepository.rescheduleCalendarEvent(event, newDateMillis, newTime)
+        }
+
+    fun confirmCalendarEventPublished(event: CalendarEventEntity) = runSafely(currentPlannerStrings.fbMarkedPublished) {
+        plannerRepository.confirmCalendarEventPublished(event)
+    }
+
+    fun deleteCalendarEvent(event: CalendarEventEntity) = runSafely(currentPlannerStrings.fbCalendarEventDeleted) {
+        plannerRepository.deleteCalendarEvent(event)
+    }
+
+    fun saveUploadTarget(platformName: String, periodType: TargetPeriodType, targetCount: Int) =
+        runSafely(currentPlannerStrings.fbTargetSaved) {
+            plannerRepository.upsertUploadTarget(platformName, periodType, targetCount)
+        }
+
+    fun deleteUploadTarget(target: UploadTargetEntity) = runSafely(currentPlannerStrings.fbTargetDeleted) {
+        plannerRepository.deleteUploadTarget(target)
+    }
+
+    fun saveExternalTrend(trend: ExternalTrendEntity) = runSafely(currentPlannerStrings.fbTrendSaved) {
+        plannerRepository.saveExternalTrend(trend)
+    }
+
+    fun deleteExternalTrend(trend: ExternalTrendEntity) = runSafely(currentPlannerStrings.fbTrendDeleted) {
+        plannerRepository.deleteExternalTrend(trend)
+    }
+
+    fun convertTrendToIdea(trend: ExternalTrendEntity) = runSafely(currentPlannerStrings.fbConvertedToIdea) {
+        plannerRepository.convertTrendToIdea(trend)
+    }
+
+    fun convertTrendToMasterVideo(trend: ExternalTrendEntity) = runSafely(currentPlannerStrings.fbTrendConvertedToVideo) {
+        plannerRepository.convertTrendToMasterVideo(trend)
+    }
+
+    fun convertRecommendationToIdea(item: SmartRecommendationItem) = runSafely(currentPlannerStrings.fbConvertedToIdea) {
+        plannerRepository.convertRecommendationToIdea(item)
+    }
+
+    fun convertRecommendationToTitle(item: SmartRecommendationItem) = runSafely(currentPlannerStrings.fbConvertedToTitle) {
+        plannerRepository.convertRecommendationToTitle(item)
+    }
+
+    fun convertRecommendationToScript(item: SmartRecommendationItem) = runSafely(currentPlannerStrings.fbConvertedToScript) {
+        plannerRepository.convertRecommendationToScript(item)
+    }
+
+    fun convertRecommendationToVideoProject(item: SmartRecommendationItem) = runSafely(currentPlannerStrings.fbConvertedToProject) {
+        plannerRepository.convertRecommendationToVideoProject(item)
+    }
+
+    fun convertRecommendationToCalendarSchedule(item: SmartRecommendationItem) = runSafely(currentPlannerStrings.fbConvertedToCalendar) {
+        plannerRepository.convertRecommendationToCalendarSchedule(item)
     }
 }

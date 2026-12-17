@@ -7,15 +7,22 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.local.dao.CreatorDao
+import com.example.data.local.dao.PlannerDao
+import com.example.data.local.entity.CalendarEventEntity
 import com.example.data.local.entity.CustomPlatformEntity
+import com.example.data.local.entity.ExternalTrendEntity
 import com.example.data.local.entity.IdeaEntity
+import com.example.data.local.entity.MasterVideoEntity
 import com.example.data.local.entity.NoteEntity
+import com.example.data.local.entity.PerformanceSnapshotEntity
+import com.example.data.local.entity.PlatformPublishingEntity
 import com.example.data.local.entity.ResearchEntity
 import com.example.data.local.entity.ResourceEntity
 import com.example.data.local.entity.ScriptEntity
 import com.example.data.local.entity.TaskEntity
 import com.example.data.local.entity.ThumbnailPlanEntity
 import com.example.data.local.entity.TitleBankEntity
+import com.example.data.local.entity.UploadTargetEntity
 import com.example.data.local.entity.VideoProjectEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,13 +39,20 @@ import kotlinx.coroutines.launch
         ThumbnailPlanEntity::class,
         VideoProjectEntity::class,
         TaskEntity::class,
-        ResourceEntity::class
+        ResourceEntity::class,
+        MasterVideoEntity::class,
+        PlatformPublishingEntity::class,
+        PerformanceSnapshotEntity::class,
+        CalendarEventEntity::class,
+        UploadTargetEntity::class,
+        ExternalTrendEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun creatorDao(): CreatorDao
+    abstract fun plannerDao(): PlannerDao
 
     companion object {
         @Volatile
@@ -68,6 +82,150 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS master_videos (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        title TEXT NOT NULL,
+                        alternativeTitles TEXT NOT NULL,
+                        description TEXT NOT NULL,
+                        hashtags TEXT NOT NULL,
+                        seoTags TEXT NOT NULL,
+                        script TEXT NOT NULL,
+                        thumbnail TEXT NOT NULL,
+                        mainTopic TEXT NOT NULL,
+                        subtopic TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        contentFormat TEXT NOT NULL,
+                        videoType TEXT NOT NULL,
+                        researchNotes TEXT NOT NULL,
+                        productionStatus TEXT NOT NULL,
+                        linkedTitleId INTEGER,
+                        linkedNoteId INTEGER,
+                        linkedIdeaId INTEGER,
+                        linkedScriptId INTEGER,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS platform_publishing_records (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        masterVideoId INTEGER NOT NULL,
+                        platformName TEXT NOT NULL,
+                        platformTitle TEXT NOT NULL,
+                        platformDescription TEXT NOT NULL,
+                        platformThumbnail TEXT NOT NULL,
+                        scheduledDate INTEGER,
+                        scheduledTime TEXT NOT NULL,
+                        publishedDate INTEGER,
+                        publishedTime TEXT NOT NULL,
+                        videoUrl TEXT NOT NULL,
+                        publishingStatus TEXT NOT NULL,
+                        views INTEGER NOT NULL,
+                        likes INTEGER NOT NULL,
+                        comments INTEGER NOT NULL,
+                        shares INTEGER NOT NULL,
+                        followersGained INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        FOREIGN KEY(masterVideoId) REFERENCES master_videos(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_platform_publishing_records_masterVideoId ON platform_publishing_records (masterVideoId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_platform_publishing_records_platformName ON platform_publishing_records (platformName)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS performance_snapshots (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        publishingRecordId INTEGER NOT NULL,
+                        masterVideoId INTEGER NOT NULL,
+                        platformName TEXT NOT NULL,
+                        snapshotDate INTEGER NOT NULL,
+                        views INTEGER NOT NULL,
+                        likes INTEGER NOT NULL,
+                        comments INTEGER NOT NULL,
+                        shares INTEGER NOT NULL,
+                        followersGained INTEGER NOT NULL,
+                        previousViews INTEGER NOT NULL,
+                        viewsGained INTEGER NOT NULL,
+                        growthPercentage REAL NOT NULL,
+                        notes TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        FOREIGN KEY(publishingRecordId) REFERENCES platform_publishing_records(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_performance_snapshots_publishingRecordId ON performance_snapshots (publishingRecordId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_performance_snapshots_masterVideoId ON performance_snapshots (masterVideoId)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS calendar_events (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        masterVideoId INTEGER,
+                        publishingRecordId INTEGER,
+                        videoName TEXT NOT NULL,
+                        topic TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        platform TEXT NOT NULL,
+                        scheduledDate INTEGER NOT NULL,
+                        scheduledTime TEXT NOT NULL,
+                        taskType TEXT NOT NULL,
+                        priority TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        notes TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_calendar_events_scheduledDate ON calendar_events (scheduledDate)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_calendar_events_masterVideoId ON calendar_events (masterVideoId)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS upload_targets (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        platformName TEXT NOT NULL,
+                        targetType TEXT NOT NULL,
+                        targetCount INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_upload_targets_platformName_targetType ON upload_targets (platformName, targetType)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS external_trend_research (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        topicName TEXT NOT NULL,
+                        platform TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        researchSource TEXT NOT NULL,
+                        researchDate INTEGER NOT NULL,
+                        trendDescription TEXT NOT NULL,
+                        potentialAngle TEXT NOT NULL,
+                        priority TEXT NOT NULL,
+                        researchNotes TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        linkedIdeaId INTEGER,
+                        linkedMasterVideoId INTEGER,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -75,7 +233,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "creator_notes_studio.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             super.onCreate(db)
