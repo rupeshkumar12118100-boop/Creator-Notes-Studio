@@ -1,27 +1,31 @@
 package com.example.util
 
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.stringsForLanguage
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 object TitleDateFormatter {
-    fun formatSavedDate(timestamp: Long): String {
-        if (timestamp <= 0L) return "Date unavailable"
-        return SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()).format(Date(timestamp))
+    fun formatSavedDate(timestamp: Long, language: AppLanguage = AppLanguage.ENGLISH): String {
+        val strings = stringsForLanguage(language)
+        if (timestamp <= 0L) return strings.dateUnavailable
+        return SimpleDateFormat("dd MMMM yyyy", language.toJavaLocale()).format(Date(timestamp))
     }
 
-    fun formatSavedTime(timestamp: Long): String {
+    fun formatSavedTime(timestamp: Long, language: AppLanguage = AppLanguage.ENGLISH): String {
         if (timestamp <= 0L) return ""
-        return SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(timestamp))
+        return SimpleDateFormat("hh:mm a", language.toJavaLocale()).format(Date(timestamp))
     }
 
-    fun formatSavedDateTime(timestamp: Long): String {
-        if (timestamp <= 0L) return "Date unavailable"
-        return "${formatSavedDate(timestamp)} • ${formatSavedTime(timestamp)}"
+    fun formatSavedDateTime(timestamp: Long, language: AppLanguage = AppLanguage.ENGLISH): String {
+        val strings = stringsForLanguage(language)
+        if (timestamp <= 0L) return strings.dateUnavailable
+        return "${formatSavedDate(timestamp, language)} • ${formatSavedTime(timestamp, language)}"
     }
 
-    fun formatUsageDateTime(timestamp: Long?): String {
-        if (timestamp == null || timestamp <= 0L) return "Not recorded"
-        return "${formatSavedDate(timestamp)} • ${formatSavedTime(timestamp)}"
+    fun formatUsageDateTime(timestamp: Long?, language: AppLanguage = AppLanguage.ENGLISH): String {
+        val strings = stringsForLanguage(language)
+        if (timestamp == null || timestamp <= 0L) return strings.dateNotRecorded
+        return "${formatSavedDate(timestamp, language)} • ${formatSavedTime(timestamp, language)}"
     }
 }

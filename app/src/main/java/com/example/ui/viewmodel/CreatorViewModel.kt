@@ -24,6 +24,9 @@ import com.example.ui.analytics.AnalyticsFilterState
 import com.example.ui.analytics.DashboardAnalyticsState
 import com.example.ui.analytics.DateRangeFilter
 import com.example.ui.analytics.ScreenFilterRequest
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.StudioStrings
+import com.example.ui.i18n.stringsForLanguage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -81,6 +84,13 @@ private data class SecondaryEntitiesBundle(
     val resources: List<ResourceEntity>
 )
 
+private data class AnalyticsPrefsBundle(
+    val filter: AnalyticsFilterState,
+    val weeklyGoal: Int,
+    val monthlyGoal: Int,
+    val language: AppLanguage
+)
+
 @OptIn(FlowPreview::class)
 class CreatorViewModel(application: Application) : AndroidViewModel(application) {
     private val database = AppDatabase.getInstance(application)
@@ -89,7 +99,22 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
 
     private val studioPrefs = application.getSharedPreferences("creator_studio_prefs", Context.MODE_PRIVATE)
 
-    // Persisted Preferences (Theme Mode & Content Goals)
+    // Persisted Preferences (App Language, Theme Mode & Content Goals)
+    private val _appLanguage = MutableStateFlow(
+        AppLanguage.fromCode(studioPrefs.getString("app_language", null))
+    )
+    val appLanguage: StateFlow<AppLanguage> = _appLanguage.asStateFlow()
+
+    private val currentStrings: StudioStrings
+        get() = stringsForLanguage(_appLanguage.value)
+
+    fun setAppLanguage(language: AppLanguage) {
+        if (_appLanguage.value == language) return
+        _appLanguage.value = language
+        studioPrefs.edit().putString("app_language", language.code).apply()
+        emitFeedback(stringsForLanguage(language).languageChangedFeedback(language))
+    }
+
     private val _themeMode = MutableStateFlow(
         ThemeMode.entries.firstOrNull {
             it.name == studioPrefs.getString("theme_mode", ThemeMode.SYSTEM.name)
@@ -121,7 +146,7 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
             .putInt("weekly_goal_target", safeWeekly)
             .putInt("monthly_goal_target", safeMonthly)
             .apply()
-        emitFeedback("Content goals updated")
+        emitFeedback(currentStrings.feedbackGoalsUpdated)
     }
 
     // Operation state & feedback events
@@ -251,13 +276,20 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
         _analyticsFilter.value = AnalyticsFilterState()
     }
 
+    private val analyticsPrefsFlow = combine(
+        _analyticsFilter,
+        _weeklyGoalTarget,
+        _monthlyGoalTarget,
+        _appLanguage
+    ) { filter, weeklyGoal, monthlyGoal, language ->
+        AnalyticsPrefsBundle(filter, weeklyGoal, monthlyGoal, language)
+    }
+
     val analyticsState: StateFlow<DashboardAnalyticsState> = combine(
         primaryEntitiesFlow,
         combine(repository.allTasks, repository.allCustomPlatforms) { tasks, platforms -> tasks to platforms },
-        _analyticsFilter,
-        _weeklyGoalTarget,
-        _monthlyGoalTarget
-    ) { primary, (tasks, customPlatforms), filter, weeklyGoal, monthlyGoal ->
+        analyticsPrefsFlow
+    ) { primary, (tasks, customPlatforms), prefs ->
         AnalyticsCalculator.calculate(
             notes = primary.notes,
             ideas = primary.ideas,
@@ -265,10 +297,11 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
             scripts = primary.scripts,
             projects = primary.projects,
             tasks = tasks,
-            filter = filter,
-            weeklyGoalTarget = weeklyGoal,
-            monthlyGoalTarget = monthlyGoal,
-            customPlatforms = customPlatforms
+            filter = prefs.filter,
+            weeklyGoalTarget = prefs.weeklyGoal,
+            monthlyGoalTarget = prefs.monthlyGoal,
+            customPlatforms = customPlatforms,
+            strings = stringsForLanguage(prefs.language)
         )
     }
         .flowOn(Dispatchers.Default)
@@ -386,8 +419,24 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
             result.onSuccess {
                 _aiState.value = AiUiState.Success(it)
             }.onFailure {
-                _aiState.value = AiUiState.Error(it.message ?: "Failed to generate content")
+                _aiState.value = AiUiState.Error(it.message ?: currentStrings.feedbackOperationFailed)
             }
+        }
+    }
+
+    private fun localizePlatformError(raw: String?, platformName: String = ""): String {
+        val strings = currentStrings
+        val trimmed = platformName.trim()
+        return when {
+            raw == null -> strings.feedbackOperationFailed
+            raw.contains("cannot be empty", ignoreCase = true) -> strings.feedbackPlatformEmpty
+            raw.contains("built-in platform", ignoreCase = true) && raw.contains("deleted", ignoreCase = true) ->
+                strings.feedbackBuiltInProtected
+            raw.contains("built-in platform", ignoreCase = true) ->
+                strings.builtInPlatformError(trimmed)
+            raw.contains("already exists", ignoreCase = true) ->
+                strings.platformAlreadyExistsError(trimmed)
+            else -> raw
         }
     }
 
@@ -402,7 +451,7 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
                 block()
                 if (successMessage != null) emitFeedback(successMessage)
             } catch (e: Exception) {
-                emitFeedback(e.message ?: "Operation failed")
+                emitFeedback(e.message ?: currentStrings.feedbackOperationFailed)
             } finally {
                 _isBusy.value = false
             }
@@ -410,11 +459,13 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
     }
 
     // CRUD Actions
-    fun saveNote(note: NoteEntity) = runSafely(if (note.id == 0L) "Note created" else "Note updated") {
+    fun saveNote(note: NoteEntity) = runSafely(
+        if (note.id == 0L) currentStrings.feedbackNoteCreated else currentStrings.feedbackNoteUpdated
+    ) {
         if (note.id == 0L) repository.insertNote(note) else repository.updateNote(note)
     }
 
-    fun deleteNote(note: NoteEntity) = runSafely("Note deleted") {
+    fun deleteNote(note: NoteEntity) = runSafely(currentStrings.feedbackNoteDeleted) {
         repository.deleteNote(note)
     }
 
@@ -422,7 +473,7 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
         try {
             repository.updateNote(note.copy(isPinned = !note.isPinned, updatedAt = System.currentTimeMillis()))
         } catch (e: Exception) {
-            emitFeedback(e.message ?: "Could not update pin state")
+            emitFeedback(e.message ?: currentStrings.feedbackOperationFailed)
         }
     }
 
@@ -430,7 +481,7 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
         try {
             repository.updateNote(note.copy(isFavorite = !note.isFavorite, updatedAt = System.currentTimeMillis()))
         } catch (e: Exception) {
-            emitFeedback(e.message ?: "Could not update favorite state")
+            emitFeedback(e.message ?: currentStrings.feedbackOperationFailed)
         }
     }
 
@@ -438,27 +489,29 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
         try {
             val next = !note.isArchived
             repository.updateNote(note.copy(isArchived = next, updatedAt = System.currentTimeMillis()))
-            emitFeedback(if (next) "Note archived" else "Note restored")
+            emitFeedback(if (next) currentStrings.feedbackNoteArchived else currentStrings.feedbackNoteRestored)
         } catch (e: Exception) {
-            emitFeedback(e.message ?: "Could not update archive state")
+            emitFeedback(e.message ?: currentStrings.feedbackOperationFailed)
         }
     }
 
     // Title Bank Actions
-    fun saveTitle(title: TitleBankEntity) = runSafely(if (title.id == 0L) "Title package saved" else "Title package updated") {
+    fun saveTitle(title: TitleBankEntity) = runSafely(
+        if (title.id == 0L) currentStrings.feedbackTitleSaved else currentStrings.feedbackTitleUpdated
+    ) {
         if (title.id == 0L) repository.insertTitle(title) else repository.updateTitle(title)
     }
 
-    fun deleteTitle(title: TitleBankEntity) = runSafely("Title package deleted") {
+    fun deleteTitle(title: TitleBankEntity) = runSafely(currentStrings.feedbackTitleDeleted) {
         repository.deleteTitle(title)
     }
 
     fun markFullTitlePackageUsed(item: TitleBankEntity) = viewModelScope.launch {
         try {
             repository.markFullTitlePackageUsed(item)
-            emitFeedback("Marked title package as Used")
+            emitFeedback(currentStrings.feedbackTitleMarkedUsed)
         } catch (e: Exception) {
-            emitFeedback(e.message ?: "Could not update usage status")
+            emitFeedback(e.message ?: currentStrings.feedbackOperationFailed)
         }
     }
 
@@ -470,16 +523,16 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
         try {
             repository.toggleTitleComponentUsed(item, component, used)
         } catch (e: Exception) {
-            emitFeedback(e.message ?: "Could not update component usage")
+            emitFeedback(e.message ?: currentStrings.feedbackOperationFailed)
         }
     }
 
     fun undoAllTitleUsage(item: TitleBankEntity) = viewModelScope.launch {
         try {
             repository.undoAllTitleUsage(item)
-            emitFeedback("Reverted to Unused (usage history retained)")
+            emitFeedback(currentStrings.feedbackTitleRevertedUnused)
         } catch (e: Exception) {
-            emitFeedback(e.message ?: "Could not revert usage status")
+            emitFeedback(e.message ?: currentStrings.feedbackOperationFailed)
         }
     }
 
@@ -488,10 +541,11 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
         val result = repository.addCustomPlatform(name)
         result.onSuccess {
             val trimmed = name.trim()
-            emitFeedback("Added platform '$trimmed'")
-            onResult(true, "Added platform '$trimmed'")
+            val msg = currentStrings.addedPlatformFeedback(trimmed)
+            emitFeedback(msg)
+            onResult(true, msg)
         }.onFailure { err ->
-            val msg = err.message ?: "Could not add platform"
+            val msg = localizePlatformError(err.message, name)
             emitFeedback(msg)
             onResult(false, msg)
         }
@@ -506,10 +560,11 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
         val result = repository.renameCustomPlatform(platform, newName, updateAssociatedTitles)
         result.onSuccess {
             val trimmed = newName.trim()
-            emitFeedback("Updated platform to '$trimmed'")
-            onResult(true, "Updated platform to '$trimmed'")
+            val msg = currentStrings.updatedPlatformFeedback(trimmed)
+            emitFeedback(msg)
+            onResult(true, msg)
         }.onFailure { err ->
-            val msg = err.message ?: "Could not update platform"
+            val msg = localizePlatformError(err.message, newName)
             emitFeedback(msg)
             onResult(false, msg)
         }
@@ -522,24 +577,21 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
     ) = viewModelScope.launch {
         val result = repository.deleteCustomPlatform(platform, reassignToPlatform)
         result.onSuccess {
-            val suffix = if (!reassignToPlatform.isNullOrBlank()) {
-                "Records reassigned to $reassignToPlatform."
-            } else {
-                "Existing records preserved."
-            }
-            emitFeedback("Deleted '${platform.name}'. $suffix")
+            emitFeedback(currentStrings.deletedPlatformFeedback(platform.name, reassignToPlatform))
             onComplete()
         }.onFailure { err ->
-            emitFeedback(err.message ?: "Could not delete platform")
+            emitFeedback(localizePlatformError(err.message, platform.name))
         }
     }
 
     // Idea Bank Actions
-    fun saveIdea(idea: IdeaEntity) = runSafely(if (idea.id == 0L) "Idea saved" else "Idea updated") {
+    fun saveIdea(idea: IdeaEntity) = runSafely(
+        if (idea.id == 0L) currentStrings.feedbackIdeaSaved else currentStrings.feedbackIdeaUpdated
+    ) {
         if (idea.id == 0L) repository.insertIdea(idea) else repository.updateIdea(idea)
     }
 
-    fun deleteIdea(idea: IdeaEntity) = runSafely("Idea deleted") {
+    fun deleteIdea(idea: IdeaEntity) = runSafely(currentStrings.feedbackIdeaDeleted) {
         repository.deleteIdea(idea)
     }
 
@@ -548,21 +600,25 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
             val projectId = repository.convertIdeaToProject(idea)
             onComplete(projectId)
         } catch (e: Exception) {
-            emitFeedback(e.message ?: "Could not convert idea")
+            emitFeedback(e.message ?: currentStrings.feedbackOperationFailed)
         }
     }
 
     // Script Actions
-    fun saveScript(script: ScriptEntity) = runSafely(if (script.id == 0L) "Script saved" else "Script updated") {
+    fun saveScript(script: ScriptEntity) = runSafely(
+        if (script.id == 0L) currentStrings.feedbackScriptSaved else currentStrings.feedbackScriptUpdated
+    ) {
         if (script.id == 0L) repository.insertScript(script) else repository.updateScript(script)
     }
 
-    fun deleteScript(script: ScriptEntity) = runSafely("Script deleted") {
+    fun deleteScript(script: ScriptEntity) = runSafely(currentStrings.feedbackScriptDeleted) {
         repository.deleteScript(script)
     }
 
     // Video Project Actions
-    fun saveVideoProject(project: VideoProjectEntity) = runSafely(if (project.id == 0L) "Project created" else "Project updated") {
+    fun saveVideoProject(project: VideoProjectEntity) = runSafely(
+        if (project.id == 0L) currentStrings.feedbackProjectCreated else currentStrings.feedbackProjectUpdated
+    ) {
         if (project.id == 0L) repository.insertVideoProject(project) else repository.updateVideoProject(project)
     }
 
@@ -578,34 +634,40 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
                 )
             )
         } catch (e: Exception) {
-            emitFeedback(e.message ?: "Failed to update stage")
+            emitFeedback(e.message ?: currentStrings.feedbackOperationFailed)
         }
     }
 
-    fun deleteVideoProject(project: VideoProjectEntity) = runSafely("Project deleted") {
+    fun deleteVideoProject(project: VideoProjectEntity) = runSafely(currentStrings.feedbackProjectDeleted) {
         repository.deleteVideoProject(project)
     }
 
     // Research Actions
-    fun saveResearch(research: ResearchEntity) = runSafely(if (research.id == 0L) "Research added" else "Research updated") {
+    fun saveResearch(research: ResearchEntity) = runSafely(
+        if (research.id == 0L) currentStrings.feedbackResearchAdded else currentStrings.feedbackResearchUpdated
+    ) {
         if (research.id == 0L) repository.insertResearch(research) else repository.updateResearch(research)
     }
 
-    fun deleteResearch(research: ResearchEntity) = runSafely("Research deleted") {
+    fun deleteResearch(research: ResearchEntity) = runSafely(currentStrings.feedbackResearchDeleted) {
         repository.deleteResearch(research)
     }
 
     // Thumbnail Actions
-    fun saveThumbnailPlan(plan: ThumbnailPlanEntity) = runSafely(if (plan.id == 0L) "Thumbnail plan saved" else "Thumbnail plan updated") {
+    fun saveThumbnailPlan(plan: ThumbnailPlanEntity) = runSafely(
+        if (plan.id == 0L) currentStrings.feedbackThumbSaved else currentStrings.feedbackThumbUpdated
+    ) {
         if (plan.id == 0L) repository.insertThumbnailPlan(plan) else repository.updateThumbnailPlan(plan)
     }
 
-    fun deleteThumbnailPlan(plan: ThumbnailPlanEntity) = runSafely("Thumbnail plan deleted") {
+    fun deleteThumbnailPlan(plan: ThumbnailPlanEntity) = runSafely(currentStrings.feedbackThumbDeleted) {
         repository.deleteThumbnailPlan(plan)
     }
 
     // Task Actions
-    fun saveTask(task: TaskEntity) = runSafely(if (task.id == 0L) "Task added" else "Task updated") {
+    fun saveTask(task: TaskEntity) = runSafely(
+        if (task.id == 0L) currentStrings.feedbackTaskAdded else currentStrings.feedbackTaskUpdated
+    ) {
         if (task.id == 0L) repository.insertTask(task) else repository.updateTask(task)
     }
 
@@ -613,20 +675,22 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
         try {
             repository.updateTask(task.copy(isCompleted = !task.isCompleted))
         } catch (e: Exception) {
-            emitFeedback(e.message ?: "Failed to update task")
+            emitFeedback(e.message ?: currentStrings.feedbackOperationFailed)
         }
     }
 
-    fun deleteTask(task: TaskEntity) = runSafely("Task deleted") {
+    fun deleteTask(task: TaskEntity) = runSafely(currentStrings.feedbackTaskDeleted) {
         repository.deleteTask(task)
     }
 
     // Resource Actions
-    fun saveResource(resource: ResourceEntity) = runSafely(if (resource.id == 0L) "Resource added" else "Resource updated") {
+    fun saveResource(resource: ResourceEntity) = runSafely(
+        if (resource.id == 0L) currentStrings.feedbackResourceAdded else currentStrings.feedbackResourceUpdated
+    ) {
         if (resource.id == 0L) repository.insertResource(resource) else repository.updateResource(resource)
     }
 
-    fun deleteResource(resource: ResourceEntity) = runSafely("Resource deleted") {
+    fun deleteResource(resource: ResourceEntity) = runSafely(currentStrings.feedbackResourceDeleted) {
         repository.deleteResource(resource)
     }
 
@@ -636,16 +700,16 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
             val json = repository.exportAllDataAsJson()
             onResult(json)
         } catch (e: Exception) {
-            emitFeedback(e.message ?: "Export failed")
+            emitFeedback(e.message ?: currentStrings.feedbackOperationFailed)
         }
     }
 
     fun importData(json: String, onResult: (Boolean, String) -> Unit) = viewModelScope.launch {
         val res = repository.importBackupJson(json)
         res.onSuccess { count ->
-            onResult(true, "Successfully restored $count items.")
+            onResult(true, currentStrings.restoredItemsFeedback(count))
         }.onFailure { err ->
-            onResult(false, err.message ?: "Failed to parse backup JSON")
+            onResult(false, err.message ?: currentStrings.feedbackOperationFailed)
         }
     }
 

@@ -73,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ui.i18n.StudioStrings
 import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.GlobalSearchScreen
@@ -101,7 +102,15 @@ enum class MainDestination(
     NOTES("notes", "Notes", Icons.Rounded.Description, Icons.Outlined.Description),
     IDEAS("ideas", "Ideas", Icons.Rounded.Lightbulb, Icons.Outlined.Lightbulb),
     TITLES("titles", "Titles", Icons.Rounded.Title, Icons.Outlined.Title),
-    PRODUCTION("production", "Tracker", Icons.Rounded.Movie, Icons.Outlined.Movie)
+    PRODUCTION("production", "Tracker", Icons.Rounded.Movie, Icons.Outlined.Movie);
+
+    fun localizedTitle(strings: StudioStrings): String = when (this) {
+        DASHBOARD -> strings.navDashboard
+        NOTES -> strings.navNotes
+        IDEAS -> strings.navIdeas
+        TITLES -> strings.navTitles
+        PRODUCTION -> strings.navTracker
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -116,6 +125,7 @@ fun AppNavigation(
     }
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     var currentScreen by remember { mutableStateOf("dashboard") }
     var showMoreMenu by remember { mutableStateOf(false) }
 
@@ -142,18 +152,18 @@ fun AppNavigation(
     }
 
     val screenTitle = when (currentScreen) {
-        "dashboard" -> "Creator Notes Studio"
-        "notes" -> "Quick Notes"
-        "ideas" -> "Video Idea Bank"
-        "titles" -> "Title & Description Bank"
-        "scripts" -> "Video Script Writer"
-        "production" -> "Production & Calendar"
-        "ai_assistant" -> "Gemini AI Assistant"
-        "research" -> "Research & Thumbnails"
-        "tasks" -> "Tasks & Resources"
-        "global_search" -> "Search Studio"
-        "settings" -> "Settings & APK"
-        else -> "Creator Notes Studio"
+        "dashboard" -> strings.screenTitleDashboard
+        "notes" -> strings.screenTitleNotes
+        "ideas" -> strings.screenTitleIdeas
+        "titles" -> strings.screenTitleTitles
+        "scripts" -> strings.screenTitleScripts
+        "production" -> strings.screenTitleProduction
+        "ai_assistant" -> strings.screenTitleAiAssistant
+        "research" -> strings.screenTitleResearch
+        "tasks" -> strings.screenTitleTasks
+        "global_search" -> strings.screenTitleGlobalSearch
+        "settings" -> strings.screenTitleSettings
+        else -> strings.appTitle
     }
 
     BoxWithConstraints(
@@ -180,7 +190,7 @@ fun AppNavigation(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = "Creator Notes Studio",
+                                contentDescription = strings.appTitle,
                                 tint = colors.primary,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -189,16 +199,17 @@ fun AppNavigation(
                 ) {
                     MainDestination.entries.forEach { destination ->
                         val selected = currentScreen == destination.route
+                        val destLabel = destination.localizedTitle(strings)
                         NavigationRailItem(
                             selected = selected,
                             onClick = { currentScreen = destination.route },
                             icon = {
                                 Icon(
                                     imageVector = if (selected) destination.activeIcon else destination.inactiveIcon,
-                                    contentDescription = destination.title
+                                    contentDescription = destLabel
                                 )
                             },
-                            label = { Text(destination.title, fontSize = 11.sp, maxLines = 1) },
+                            label = { Text(destLabel, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             colors = NavigationRailItemDefaults.colors(
                                 selectedIconColor = colors.primary,
                                 selectedTextColor = colors.primary,
@@ -212,8 +223,8 @@ fun AppNavigation(
                     NavigationRailItem(
                         selected = currentScreen == "scripts",
                         onClick = { currentScreen = "scripts" },
-                        icon = { Icon(Icons.Rounded.EditNote, contentDescription = "Scripts") },
-                        label = { Text("Scripts", fontSize = 11.sp, maxLines = 1) },
+                        icon = { Icon(Icons.Rounded.EditNote, contentDescription = strings.navScripts) },
+                        label = { Text(strings.navScripts, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         colors = NavigationRailItemDefaults.colors(
                             selectedIconColor = colors.primary,
                             selectedTextColor = colors.primary,
@@ -225,8 +236,8 @@ fun AppNavigation(
                     NavigationRailItem(
                         selected = currentScreen == "settings",
                         onClick = { currentScreen = "settings" },
-                        icon = { Icon(Icons.Rounded.Settings, contentDescription = "Settings") },
-                        label = { Text("Settings", fontSize = 11.sp, maxLines = 1) },
+                        icon = { Icon(Icons.Rounded.Settings, contentDescription = strings.navSettings) },
+                        label = { Text(strings.navSettings, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         colors = NavigationRailItemDefaults.colors(
                             selectedIconColor = colors.primary,
                             selectedTextColor = colors.primary,
@@ -268,7 +279,7 @@ fun AppNavigation(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Search,
-                                        contentDescription = "Global Search",
+                                        contentDescription = strings.actionGlobalSearch,
                                         tint = colors.textPrimary
                                     )
                                 }
@@ -278,15 +289,18 @@ fun AppNavigation(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.AutoAwesome,
-                                        contentDescription = "AI Assistant",
+                                        contentDescription = strings.actionAiAssistant,
                                         tint = colors.primary
                                     )
                                 }
                                 Box {
-                                    IconButton(onClick = { showMoreMenu = true }) {
+                                    IconButton(
+                                        onClick = { showMoreMenu = true },
+                                        modifier = Modifier.testTag("app_bar_more_button")
+                                    ) {
                                         Icon(
                                             imageVector = Icons.Rounded.MoreVert,
-                                            contentDescription = "More",
+                                            contentDescription = strings.actionMore,
                                             tint = colors.textPrimary
                                         )
                                     }
@@ -296,7 +310,7 @@ fun AppNavigation(
                                         containerColor = colors.surfaceElevated
                                     ) {
                                         DropdownMenuItem(
-                                            text = { Text("Video Script Writer") },
+                                            text = { Text(strings.menuScriptWriter) },
                                             leadingIcon = {
                                                 Icon(Icons.Rounded.EditNote, contentDescription = null, tint = colors.violet)
                                             },
@@ -306,7 +320,7 @@ fun AppNavigation(
                                             }
                                         )
                                         DropdownMenuItem(
-                                            text = { Text("Research & Thumbnails") },
+                                            text = { Text(strings.menuResearchThumbs) },
                                             leadingIcon = {
                                                 Icon(Icons.Rounded.Psychology, contentDescription = null, tint = colors.cyan)
                                             },
@@ -316,7 +330,7 @@ fun AppNavigation(
                                             }
                                         )
                                         DropdownMenuItem(
-                                            text = { Text("Tasks & Resources") },
+                                            text = { Text(strings.menuTasksResources) },
                                             leadingIcon = {
                                                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = colors.success)
                                             },
@@ -326,14 +340,15 @@ fun AppNavigation(
                                             }
                                         )
                                         DropdownMenuItem(
-                                            text = { Text("Settings & APK Download") },
+                                            text = { Text(strings.menuSettingsApk) },
                                             leadingIcon = {
                                                 Icon(Icons.Rounded.Settings, contentDescription = null, tint = colors.primary)
                                             },
                                             onClick = {
                                                 currentScreen = "settings"
                                                 showMoreMenu = false
-                                            }
+                                            },
+                                            modifier = Modifier.testTag("menu_settings_item")
                                         )
                                     }
                                 }
@@ -353,21 +368,24 @@ fun AppNavigation(
                             ) {
                                 MainDestination.entries.forEach { destination ->
                                     val selected = currentScreen == destination.route
+                                    val destLabel = destination.localizedTitle(strings)
                                     NavigationBarItem(
                                         selected = selected,
                                         onClick = { currentScreen = destination.route },
+                                        modifier = Modifier.testTag("nav_item_${destination.route}"),
                                         icon = {
                                             Icon(
                                                 imageVector = if (selected) destination.activeIcon else destination.inactiveIcon,
-                                                contentDescription = destination.title
+                                                contentDescription = destLabel
                                             )
                                         },
                                         label = {
                                             Text(
-                                                text = destination.title,
+                                                text = destLabel,
                                                 fontSize = 11.sp,
                                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                maxLines = 1
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         },
                                         colors = NavigationBarItemDefaults.colors(
@@ -402,7 +420,7 @@ fun AppNavigation(
                             shape = RoundedCornerShape(StudioRadius.lg),
                             modifier = Modifier.testTag(fabConfig.first)
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Create New")
+                            Icon(Icons.Rounded.Add, contentDescription = strings.createNewContentDesc)
                         }
                     }
                 }

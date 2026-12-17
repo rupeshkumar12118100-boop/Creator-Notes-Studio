@@ -302,7 +302,7 @@ fun StudioSearchField(
         leadingIcon = {
             Icon(
                 imageVector = Icons.Rounded.Search,
-                contentDescription = "Search",
+                contentDescription = StudioTheme.strings.searchContentDesc,
                 tint = colors.primary,
                 modifier = Modifier.size(20.dp)
             )
@@ -312,7 +312,7 @@ fun StudioSearchField(
                 IconButton(onClick = { onValueChange("") }) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Clear search",
+                        contentDescription = StudioTheme.strings.clearSearchContentDesc,
                         tint = colors.textSecondary,
                         modifier = Modifier.size(18.dp)
                     )

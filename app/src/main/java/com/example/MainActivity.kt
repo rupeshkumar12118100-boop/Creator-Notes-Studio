@@ -21,6 +21,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: CreatorViewModel = viewModel()
             val themeMode by viewModel.themeMode.collectAsState()
+            val appLanguage by viewModel.appLanguage.collectAsState()
             val systemDark = isSystemInDarkTheme()
             val isDarkTheme = when (themeMode) {
                 ThemeMode.SYSTEM -> systemDark
@@ -28,7 +29,10 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.LIGHT -> false
             }
 
-            CreatorStudioTheme(darkTheme = isDarkTheme) {
+            CreatorStudioTheme(
+                darkTheme = isDarkTheme,
+                language = appLanguage
+            ) {
                 AppNavigation(
                     viewModel = viewModel,
                     isDarkTheme = isDarkTheme,

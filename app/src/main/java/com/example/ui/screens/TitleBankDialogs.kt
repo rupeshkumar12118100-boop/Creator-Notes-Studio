@@ -64,12 +64,13 @@ fun TitleBankEditDialog(
     onSave: (TitleBankEntity) -> Unit
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     var title by remember { mutableStateOf(item?.videoTitle ?: "") }
     var altTitles by remember { mutableStateOf(item?.alternativeTitles ?: "") }
     var description by remember { mutableStateOf(item?.description ?: "") }
     var hashtags by remember { mutableStateOf(item?.hashtags ?: "") }
     var seoTags by remember { mutableStateOf(item?.seoTags ?: "") }
-    var platform by remember { mutableStateOf(item?.platform ?: "YouTube") }
+    var platform by remember { mutableStateOf(item?.platform ?: "BharatTube") }
     var category by remember { mutableStateOf(item?.category ?: "General") }
     var status by remember { mutableStateOf(item?.status ?: "Ready") }
 
@@ -83,7 +84,7 @@ fun TitleBankEditDialog(
         containerColor = colors.surfaceElevated,
         title = {
             Text(
-                text = if (item == null) "Save Title & Description" else "Edit Title Package",
+                text = if (item == null) strings.saveTitleDescDialogTitle else strings.editTitlePackageDialogTitle,
                 fontWeight = FontWeight.Bold
             )
         },
@@ -98,7 +99,7 @@ fun TitleBankEditDialog(
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text("Primary Video Title") },
+                        label = { Text(strings.primaryVideoTitleLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier
@@ -110,7 +111,7 @@ fun TitleBankEditDialog(
                     OutlinedTextField(
                         value = altTitles,
                         onValueChange = { altTitles = it },
-                        label = { Text("Alternative Titles (one per line)") },
+                        label = { Text(strings.alternativeTitlesLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth()
@@ -120,7 +121,7 @@ fun TitleBankEditDialog(
                     OutlinedTextField(
                         value = description,
                         onValueChange = { description = it },
-                        label = { Text("Video Description") },
+                        label = { Text(strings.videoDescriptionLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier
@@ -132,7 +133,7 @@ fun TitleBankEditDialog(
                     OutlinedTextField(
                         value = hashtags,
                         onValueChange = { hashtags = it },
-                        label = { Text("Hashtags (#Shorts #Tech)") },
+                        label = { Text(strings.hashtagsHintLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth()
@@ -142,7 +143,7 @@ fun TitleBankEditDialog(
                     OutlinedTextField(
                         value = seoTags,
                         onValueChange = { seoTags = it },
-                        label = { Text("SEO Search Tags (comma-separated)") },
+                        label = { Text(strings.seoSearchTagsHintLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth()
@@ -151,7 +152,7 @@ fun TitleBankEditDialog(
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Select Platform",
+                            text = strings.selectPlatformTitle,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.textSecondary
@@ -179,7 +180,7 @@ fun TitleBankEditDialog(
                         OutlinedTextField(
                             value = platform,
                             onValueChange = { platform = it },
-                            label = { Text("Platform") },
+                            label = { Text(strings.platformLabel) },
                             colors = studioTextFieldColors(),
                             shape = RoundedCornerShape(StudioRadius.md),
                             modifier = Modifier.weight(1f)
@@ -187,7 +188,7 @@ fun TitleBankEditDialog(
                         OutlinedTextField(
                             value = status,
                             onValueChange = { status = it },
-                            label = { Text("Status") },
+                            label = { Text(strings.statusLabel) },
                             colors = studioTextFieldColors(),
                             shape = RoundedCornerShape(StudioRadius.md),
                             modifier = Modifier.weight(1f)
@@ -229,7 +230,7 @@ fun TitleBankEditDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("title_dialog_save_button")
             ) {
-                Text("Save")
+                Text(strings.save)
             }
         },
         dismissButton = {
@@ -237,7 +238,7 @@ fun TitleBankEditDialog(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             ) {
-                Text("Cancel")
+                Text(strings.cancel)
             }
         }
     )
@@ -250,19 +251,20 @@ fun UseTitleConfirmDialog(
     onDismiss: () -> Unit
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surfaceElevated,
         title = {
             Text(
-                text = "Confirm Title Usage",
+                text = strings.confirmTitleUsageTitle,
                 fontWeight = FontWeight.Bold
             )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Have you used this title and content in a video?",
+                    text = strings.confirmTitleUsageQuestion,
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textPrimary
                 )
@@ -281,7 +283,7 @@ fun UseTitleConfirmDialog(
                     )
                 }
                 Text(
-                    text = "All 4 components (Title, Description, Hashtags, SEO Tags) will be marked as Used with the current date and time.",
+                    text = strings.confirmTitleUsageInfo,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary
                 )
@@ -295,7 +297,7 @@ fun UseTitleConfirmDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("confirm_use_title_button")
             ) {
-                Text("Confirm Usage")
+                Text(strings.confirmUsageBtn)
             }
         },
         dismissButton = {
@@ -303,7 +305,7 @@ fun UseTitleConfirmDialog(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             ) {
-                Text("Cancel")
+                Text(strings.cancel)
             }
         }
     )
@@ -316,18 +318,19 @@ fun UndoUsageConfirmDialog(
     onDismiss: () -> Unit
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surfaceElevated,
         title = {
             Text(
-                text = "Mark as Unused?",
+                text = strings.markAsUnusedTitle,
                 fontWeight = FontWeight.Bold
             )
         },
         text = {
             Text(
-                text = "Revert '${item.videoTitle}' back to Unused? Your saved title content and historical usage timestamps will be preserved.",
+                text = strings.revertUnusedConfirmMessage(item.videoTitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary
             )
@@ -340,7 +343,7 @@ fun UndoUsageConfirmDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("confirm_undo_usage_button")
             ) {
-                Text("Revert to Unused")
+                Text(strings.revertToUnusedBtn)
             }
         },
         dismissButton = {
@@ -348,7 +351,7 @@ fun UndoUsageConfirmDialog(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             ) {
-                Text("Cancel")
+                Text(strings.cancel)
             }
         }
     )
@@ -365,6 +368,7 @@ fun ManagePlatformsDialog(
     onDismiss: () -> Unit
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     var newPlatformName by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -382,7 +386,7 @@ fun ManagePlatformsDialog(
         containerColor = colors.surfaceElevated,
         title = {
             Text(
-                text = "Manage Platforms",
+                text = strings.customizePlatformsTitle,
                 fontWeight = FontWeight.Bold
             )
         },
@@ -392,7 +396,7 @@ fun ManagePlatformsDialog(
                 verticalArrangement = Arrangement.spacedBy(StudioSpacing.md)
             ) {
                 Text(
-                    text = "Built-in platforms (YouTube, AtoPlay, Bideo, Soraivy, Custom) remain locked. Add unlimited custom platforms below.",
+                    text = strings.customizePlatformsDescription,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary
                 )
@@ -408,7 +412,7 @@ fun ManagePlatformsDialog(
                             newPlatformName = it
                             errorMessage = null
                         },
-                        label = { Text("New platform (e.g. BharatTube)") },
+                        label = { Text(strings.newPlatformInputLabel) },
                         singleLine = true,
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
@@ -435,7 +439,7 @@ fun ManagePlatformsDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
-                            contentDescription = "Add platform",
+                            contentDescription = strings.addPlatformDesc,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -457,7 +461,7 @@ fun ManagePlatformsDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "No custom platforms added yet. Add Instagram, BharatTube, Facebook, or Moj above.",
+                            text = strings.noCustomPlatformsAdded,
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textMuted,
                             modifier = Modifier.padding(12.dp)
@@ -497,7 +501,7 @@ fun ManagePlatformsDialog(
                                             color = colors.textPrimary
                                         )
                                         Text(
-                                            text = "$usageCount saved title${if (usageCount == 1) "" else "s"}",
+                                            text = strings.savedTitlesForPlatformCount(usageCount),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.textSecondary
                                         )
@@ -514,7 +518,7 @@ fun ManagePlatformsDialog(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Edit,
-                                                contentDescription = "Edit ${platform.name}",
+                                                contentDescription = "${strings.edit} ${platform.name}",
                                                 tint = colors.primary,
                                                 modifier = Modifier.size(18.dp)
                                             )
@@ -529,7 +533,7 @@ fun ManagePlatformsDialog(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Delete,
-                                                contentDescription = "Delete ${platform.name}",
+                                                contentDescription = "${strings.delete} ${platform.name}",
                                                 tint = colors.error,
                                                 modifier = Modifier.size(18.dp)
                                             )
@@ -547,7 +551,7 @@ fun ManagePlatformsDialog(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             ) {
-                Text("Done")
+                Text(strings.done)
             }
         }
     )
@@ -557,7 +561,7 @@ fun ManagePlatformsDialog(
             onDismissRequest = { editingPlatform = null },
             containerColor = colors.surfaceElevated,
             title = {
-                Text("Edit Custom Platform", fontWeight = FontWeight.Bold)
+                Text(strings.editCustomPlatformTitle, fontWeight = FontWeight.Bold)
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -567,7 +571,7 @@ fun ManagePlatformsDialog(
                             editNameInput = it
                             editErrorMessage = null
                         },
-                        label = { Text("Platform Name") },
+                        label = { Text(strings.platformNameLabel) },
                         singleLine = true,
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
@@ -592,7 +596,7 @@ fun ManagePlatformsDialog(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Update existing title records using '${platform.name}'",
+                            text = strings.updateExistingTitlesOnRename(platform.name),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary
                         )
@@ -613,7 +617,7 @@ fun ManagePlatformsDialog(
                     enabled = editNameInput.isNotBlank(),
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("Save Name")
+                    Text(strings.saveNameBtn)
                 }
             },
             dismissButton = {
@@ -621,7 +625,7 @@ fun ManagePlatformsDialog(
                     onClick = { editingPlatform = null },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -648,15 +652,15 @@ fun ManagePlatformsDialog(
                 )
             },
             title = {
-                Text("Delete '${platform.name}'?", fontWeight = FontWeight.Bold)
+                Text(strings.deletePlatformQuestion(platform.name), fontWeight = FontWeight.Bold)
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = if (associatedCount == 0) {
-                            "No title packages currently use '${platform.name}'. Delete this custom platform?"
+                            strings.deletePlatformEmptyMessage(platform.name)
                         } else {
-                            "$associatedCount saved title package(s) use '${platform.name}'. Your title records will NOT be deleted—choose how to handle them:"
+                            strings.deletePlatformHasRecordsMessage(associatedCount, platform.name)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary
@@ -674,7 +678,7 @@ fun ManagePlatformsDialog(
                                 onClick = { reassignMode = true }
                             )
                             Text(
-                                text = "Reassign records to another platform",
+                                text = strings.reassignRecordsOption,
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.textPrimary
@@ -709,7 +713,7 @@ fun ManagePlatformsDialog(
                                 onClick = { reassignMode = false }
                             )
                             Text(
-                                text = "Retain '${platform.name}' label on existing records",
+                                text = strings.retainPlatformNameLabel(platform.name),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.textPrimary
@@ -728,7 +732,7 @@ fun ManagePlatformsDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = colors.error),
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("Delete Platform")
+                    Text(strings.deletePlatformBtn)
                 }
             },
             dismissButton = {
@@ -736,7 +740,7 @@ fun ManagePlatformsDialog(
                     onClick = { deletingPlatform = null },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )

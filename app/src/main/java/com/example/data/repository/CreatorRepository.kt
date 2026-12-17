@@ -131,8 +131,10 @@ class CreatorRepository(private val dao: CreatorDao) {
         if (trimmed.isBlank()) {
             return@withContext Result.failure(IllegalArgumentException("Platform name cannot be empty"))
         }
-        if (BUILT_IN_TITLE_PLATFORM_FILTERS.any { it.equals(trimmed, ignoreCase = true) }) {
-            return@withContext Result.failure(IllegalArgumentException("'$trimmed' is already a built-in platform"))
+        if (PROTECTED_BUILT_IN_PLATFORMS.any { it.equals(trimmed, ignoreCase = true) } ||
+            trimmed.equals("Customize", ignoreCase = true)
+        ) {
+            return@withContext Result.failure(IllegalArgumentException("'$trimmed' is a built-in platform"))
         }
         if (dao.getCustomPlatformByName(trimmed) != null) {
             return@withContext Result.failure(IllegalArgumentException("Platform '$trimmed' already exists"))
@@ -153,8 +155,10 @@ class CreatorRepository(private val dao: CreatorDao) {
         if (trimmed.isBlank()) {
             return@withContext Result.failure(IllegalArgumentException("Platform name cannot be empty"))
         }
-        if (BUILT_IN_TITLE_PLATFORM_FILTERS.any { it.equals(trimmed, ignoreCase = true) }) {
-            return@withContext Result.failure(IllegalArgumentException("'$trimmed' is already a built-in platform"))
+        if (PROTECTED_BUILT_IN_PLATFORMS.any { it.equals(trimmed, ignoreCase = true) } ||
+            trimmed.equals("Customize", ignoreCase = true)
+        ) {
+            return@withContext Result.failure(IllegalArgumentException("'$trimmed' is a built-in platform"))
         }
         val conflict = dao.getCustomPlatformByName(trimmed)
         if (conflict != null && conflict.id != platform.id) {
@@ -172,6 +176,9 @@ class CreatorRepository(private val dao: CreatorDao) {
         platform: CustomPlatformEntity,
         reassignToPlatform: String?
     ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (PROTECTED_BUILT_IN_PLATFORMS.any { it.equals(platform.name.trim(), ignoreCase = true) }) {
+            return@withContext Result.failure(IllegalArgumentException("Built-in platforms cannot be deleted"))
+        }
         val now = System.currentTimeMillis()
         val target = reassignToPlatform?.trim()
         if (!target.isNullOrBlank() && !target.equals(platform.name, ignoreCase = true)) {
@@ -182,8 +189,9 @@ class CreatorRepository(private val dao: CreatorDao) {
     }
 
     companion object {
-        val BUILT_IN_TITLE_PLATFORMS = listOf("YouTube", "AtoPlay", "Bideo", "Soraivy", "Custom")
-        val BUILT_IN_TITLE_PLATFORM_FILTERS = listOf("All") + BUILT_IN_TITLE_PLATFORMS
+        val BUILT_IN_TITLE_PLATFORM_FILTERS = listOf("All", "BharatTube", "AtoPlay", "Soraivy", "Bideo")
+        val BUILT_IN_TITLE_PLATFORMS = listOf("BharatTube", "AtoPlay", "Soraivy", "Bideo", "YouTube")
+        val PROTECTED_BUILT_IN_PLATFORMS = listOf("All", "BharatTube", "AtoPlay", "Soraivy", "Bideo", "YouTube", "Custom")
     }
 
     // Ideas

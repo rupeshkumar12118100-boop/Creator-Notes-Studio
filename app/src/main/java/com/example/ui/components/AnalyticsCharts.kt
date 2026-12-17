@@ -26,10 +26,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material.icons.rounded.FilterList
-import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -186,6 +186,7 @@ fun InteractiveDonutChartCard(
     modifier: Modifier = Modifier
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     val palette = colors.chartPalette
     var selectedIndex by remember(slices) { mutableIntStateOf(-1) }
     val totalCount = remember(slices) { slices.sumOf { it.count } }
@@ -201,18 +202,7 @@ fun InteractiveDonutChartCard(
         Spacer(modifier = Modifier.height(StudioSpacing.lg))
 
         if (slices.isEmpty() || totalCount == 0) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(130.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "No records match the current filter yet.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textMuted
-                )
-            }
+            ChartEmptyPlaceholder()
         } else {
             val activeSlice = slices.getOrNull(selectedIndex)
 
@@ -295,7 +285,7 @@ fun InteractiveDonutChartCard(
                             color = colors.textPrimary
                         )
                         Text(
-                            text = activeSlice?.label ?: "Total",
+                            text = activeSlice?.label ?: strings.totalLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.textSecondary,
                             maxLines = 1,
@@ -310,7 +300,7 @@ fun InteractiveDonutChartCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    slices.take(5).forEachIndexed { idx, slice ->
+                    slices.forEachIndexed { idx, slice ->
                         val color = palette[idx % palette.size]
                         val isSelected = selectedIndex == idx
                         Row(
@@ -376,7 +366,11 @@ fun InteractiveDonutChartCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "${activeSlice.label}: ${activeSlice.count} items (${activeSlice.percentage.roundToInt()}%)",
+                            text = strings.donutTooltip(
+                                label = activeSlice.label,
+                                count = activeSlice.count,
+                                pct = activeSlice.percentage.roundToInt()
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.textPrimary,
                             fontWeight = FontWeight.SemiBold,
@@ -387,14 +381,14 @@ fun InteractiveDonutChartCard(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "View",
+                                text = strings.view,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.primary,
                                 fontWeight = FontWeight.Bold
                             )
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = "Open filtered view",
+                                contentDescription = strings.openFilteredViewDesc,
                                 tint = colors.primary,
                                 modifier = Modifier.size(15.dp)
                             )
@@ -416,6 +410,7 @@ fun InteractiveBarChartCard(
     modifier: Modifier = Modifier
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     var selectedIdx by remember(bars) { mutableIntStateOf(-1) }
     val maxVal = remember(bars) { (bars.maxOfOrNull { it.value } ?: 0).coerceAtLeast(1) }
     val totalSum = remember(bars) { bars.sumOf { it.value } }
@@ -457,7 +452,7 @@ fun InteractiveBarChartCard(
                     )
                     if (onBarInspect != null && selectedPoint.targetRoute != null) {
                         Text(
-                            text = "Open →",
+                            text = strings.openArrow,
                             style = MaterialTheme.typography.labelMedium,
                             color = barColor,
                             fontWeight = FontWeight.Bold
@@ -468,19 +463,8 @@ fun InteractiveBarChartCard(
             Spacer(modifier = Modifier.height(StudioSpacing.sm))
         }
 
-        if (bars.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(140.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "No activity recorded yet.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textMuted
-                )
-            }
+        if (bars.isEmpty() || totalSum == 0) {
+            ChartEmptyPlaceholder()
         } else {
             val canvasHeight = 140.dp
             Canvas(
@@ -570,7 +554,7 @@ fun InteractiveBarChartCard(
             if (totalSum == 0) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "0 items logged in this period.",
+                    text = strings.zeroItemsLoggedPeriod,
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textMuted
                 )
@@ -589,6 +573,7 @@ fun InteractiveLineChartCard(
     modifier: Modifier = Modifier
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     val lineColor = colors.cyan
     var selectedIdx by remember(points) { mutableIntStateOf(-1) }
     val maxVal = remember(points) { (points.maxOfOrNull { it.value } ?: 0).coerceAtLeast(1) }
@@ -597,7 +582,7 @@ fun InteractiveLineChartCard(
         StudioSectionHeader(
             title = title,
             subtitle = subtitle,
-            icon = Icons.Rounded.ShowChart,
+            icon = Icons.AutoMirrored.Rounded.ShowChart,
             iconTint = lineColor
         )
 
@@ -612,7 +597,7 @@ fun InteractiveLineChartCard(
                 StudioFilterChip(
                     selected = selectedRange == range,
                     onClick = { onRangeChange(range) },
-                    label = range.label,
+                    label = strings.dateRangeLabel(range),
                     selectedTint = lineColor,
                     modifier = Modifier.weight(1f)
                 )
@@ -640,19 +625,8 @@ fun InteractiveLineChartCard(
 
         Spacer(modifier = Modifier.height(StudioSpacing.md))
 
-        if (points.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(150.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "No timeline data available.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textMuted
-                )
-            }
+        if (points.isEmpty() || points.all { it.value == 0 }) {
+            ChartEmptyPlaceholder()
         } else {
             Canvas(
                 modifier = Modifier
@@ -794,20 +768,28 @@ fun VideoProductionFunnelCard(
     modifier: Modifier = Modifier
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     val palette = colors.chartPalette
     val maxStageCount = remember(stages) { (stages.maxOfOrNull { it.count } ?: 0).coerceAtLeast(1) }
 
     StudioCard(modifier = modifier.testTag("video_production_funnel_card")) {
         StudioSectionHeader(
-            title = "Video Production Funnel",
-            subtitle = if (totalProjects == 0) "No video projects yet" else "$totalProjects active projects across 8 stages",
+            title = strings.funnelTitle,
+            subtitle = if (totalProjects == 0) {
+                strings.funnelEmptySubtitle
+            } else {
+                strings.funnelActiveProjectsSubtitle(totalProjects)
+            },
             icon = Icons.Rounded.FilterList,
             iconTint = colors.violet
         )
 
         Spacer(modifier = Modifier.height(StudioSpacing.lg))
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (totalProjects == 0) {
+            ChartEmptyPlaceholder()
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             stages.forEachIndexed { idx, stage ->
                 val stageColor = palette[idx % palette.size]
                 val barFraction = if (stage.count == 0) 0.04f else (stage.count.toFloat() / maxStageCount.toFloat()).coerceIn(0.08f, 1f)
@@ -886,6 +868,7 @@ fun VideoProductionFunnelCard(
                 }
             }
         }
+        }
     }
 }
 
@@ -896,10 +879,11 @@ fun PlatformTitleUsageCard(
     modifier: Modifier = Modifier
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     StudioCard(modifier = modifier.testTag("platform_title_usage_card")) {
         StudioSectionHeader(
-            title = "Platform-wise Title Usage",
-            subtitle = "Used, partially used & unused packages by platform",
+            title = strings.chartPlatformTitleUsageTitle,
+            subtitle = strings.chartPlatformTitleUsageSubtitle,
             icon = Icons.Rounded.BarChart,
             iconTint = colors.primary
         )
@@ -911,26 +895,15 @@ fun PlatformTitleUsageCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            UsageLegendDot(color = colors.success, label = "Used")
-            UsageLegendDot(color = colors.warning, label = "Partial")
-            UsageLegendDot(color = colors.cyan, label = "Unused")
+            UsageLegendDot(color = colors.success, label = strings.legendUsed)
+            UsageLegendDot(color = colors.warning, label = strings.legendPartial)
+            UsageLegendDot(color = colors.cyan, label = strings.legendUnused)
         }
 
         Spacer(modifier = Modifier.height(StudioSpacing.md))
 
-        if (platforms.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(100.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "No platform title records yet.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textMuted
-                )
-            }
+        if (platforms.isEmpty() || platforms.all { it.totalCount == 0 }) {
+            ChartEmptyPlaceholder()
         } else {
             val maxTotal = remember(platforms) { (platforms.maxOfOrNull { it.totalCount } ?: 0).coerceAtLeast(1) }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -961,11 +934,16 @@ fun PlatformTitleUsageCard(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 if (point.isCustomPlatform) {
-                                    StudioBadge(text = "Custom", color = colors.violet)
+                                    StudioBadge(text = strings.customBadge, color = colors.violet)
                                 }
                             }
                             Text(
-                                text = "${point.usedCount}U • ${point.partialCount}P • ${point.unusedCount}Un (${point.totalCount})",
+                                text = strings.platformBreakdownCounts(
+                                    used = point.usedCount,
+                                    partial = point.partialCount,
+                                    unused = point.unusedCount,
+                                    total = point.totalCount
+                                ),
                                 fontFamily = JetBrainsMonoFamily,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1020,6 +998,41 @@ fun PlatformTitleUsageCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ChartEmptyPlaceholder(
+    message: String = StudioTheme.strings.chartNoRecordsYet
+) {
+    val colors = StudioTheme.colors
+    Surface(
+        shape = RoundedCornerShape(StudioRadius.md),
+        color = colors.surfaceInput,
+        border = BorderStroke(StudioBorders.hairline, colors.borderSubtle),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(108.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.BarChart,
+                contentDescription = null,
+                tint = colors.textMuted,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textMuted,
+                fontWeight = FontWeight.Medium
+            )
         }
     }
 }

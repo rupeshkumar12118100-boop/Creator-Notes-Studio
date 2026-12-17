@@ -8,26 +8,16 @@ import com.example.data.local.entity.TaskEntity
 import com.example.data.local.entity.TitleBankEntity
 import com.example.data.local.entity.TitleUsageStatus
 import com.example.data.local.entity.VideoProjectEntity
+import com.example.ui.i18n.EnglishStrings
+import com.example.ui.i18n.StudioStrings
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
-import java.util.Locale
 import kotlin.math.roundToInt
 
 object AnalyticsCalculator {
 
     private const val DAY_MS = 86_400_000L
-
-    private val funnelStageTitles = listOf(
-        "Idea Saved",
-        "Research Completed",
-        "Title Ready",
-        "Script Completed",
-        "Recording Completed",
-        "Editing Completed",
-        "Thumbnail Ready",
-        "Published"
-    )
 
     fun computePercentage(completed: Int, total: Int): Float {
         if (total <= 0 || completed <= 0) return 0f
@@ -45,21 +35,22 @@ object AnalyticsCalculator {
         weeklyGoalTarget: Int = 5,
         monthlyGoalTarget: Int = 20,
         nowMillis: Long = System.currentTimeMillis(),
-        customPlatforms: List<CustomPlatformEntity> = emptyList()
+        customPlatforms: List<CustomPlatformEntity> = emptyList(),
+        strings: StudioStrings = EnglishStrings
     ): DashboardAnalyticsState {
-        // Dynamic filter options from actual DB records + custom platforms
+        // Dynamic filter options preserving core platform order + custom platforms
         val platforms = buildList {
             add("All")
             val discovered = (
-                ideas.map { it.platform } +
+                listOf("BharatTube", "AtoPlay", "Soraivy", "Bideo") +
+                    customPlatforms.map { it.name } +
+                    ideas.map { it.platform } +
                     titles.map { it.platform } +
                     scripts.map { it.platform } +
-                    projects.map { it.platform } +
-                    customPlatforms.map { it.name }
+                    projects.map { it.platform }
                 ).map { it.trim() }
-                .filter { it.isNotBlank() }
-                .distinct()
-                .sorted()
+                .filter { it.isNotBlank() && !it.equals("All", ignoreCase = true) }
+                .distinctBy { it.lowercase() }
             addAll(discovered)
         }
 
@@ -120,14 +111,15 @@ object AnalyticsCalculator {
         val statCards = listOf(
             StatCardMetric(
                 kind = StatMetricKind.NOTES,
-                label = "Total Notes",
+                label = strings.metricTotalNotes,
                 count = filteredNotes.size,
                 trendLabel = computeTrendLabel(
                     filteredNotes.map { it.createdAt },
                     currentStart,
                     previousStart,
                     nowMillis,
-                    filter.dateRange.days
+                    filter.dateRange.days,
+                    strings
                 ),
                 isPositiveTrend = isPositiveDelta(
                     filteredNotes.map { it.createdAt },
@@ -141,14 +133,15 @@ object AnalyticsCalculator {
             ),
             StatCardMetric(
                 kind = StatMetricKind.IDEAS,
-                label = "Total Ideas",
+                label = strings.metricTotalIdeas,
                 count = filteredIdeas.size,
                 trendLabel = computeTrendLabel(
                     filteredIdeas.map { it.createdAt },
                     currentStart,
                     previousStart,
                     nowMillis,
-                    filter.dateRange.days
+                    filter.dateRange.days,
+                    strings
                 ),
                 isPositiveTrend = isPositiveDelta(
                     filteredIdeas.map { it.createdAt },
@@ -161,14 +154,15 @@ object AnalyticsCalculator {
             ),
             StatCardMetric(
                 kind = StatMetricKind.TITLES,
-                label = "Total Titles",
+                label = strings.metricTotalTitles,
                 count = filteredTitles.size,
                 trendLabel = computeTrendLabel(
                     filteredTitles.map { it.createdAt },
                     currentStart,
                     previousStart,
                     nowMillis,
-                    filter.dateRange.days
+                    filter.dateRange.days,
+                    strings
                 ),
                 isPositiveTrend = isPositiveDelta(
                     filteredTitles.map { it.createdAt },
@@ -182,14 +176,15 @@ object AnalyticsCalculator {
             ),
             StatCardMetric(
                 kind = StatMetricKind.SCRIPTS,
-                label = "Total Scripts",
+                label = strings.metricTotalScripts,
                 count = filteredScripts.size,
                 trendLabel = computeTrendLabel(
                     filteredScripts.map { it.createdAt },
                     currentStart,
                     previousStart,
                     nowMillis,
-                    filter.dateRange.days
+                    filter.dateRange.days,
+                    strings
                 ),
                 isPositiveTrend = isPositiveDelta(
                     filteredScripts.map { it.createdAt },
@@ -202,14 +197,15 @@ object AnalyticsCalculator {
             ),
             StatCardMetric(
                 kind = StatMetricKind.PROJECTS,
-                label = "Video Projects",
+                label = strings.metricVideoProjects,
                 count = filteredProjects.size,
                 trendLabel = computeTrendLabel(
                     filteredProjects.map { it.createdAt },
                     currentStart,
                     previousStart,
                     nowMillis,
-                    filter.dateRange.days
+                    filter.dateRange.days,
+                    strings
                 ),
                 isPositiveTrend = isPositiveDelta(
                     filteredProjects.map { it.createdAt },
@@ -222,10 +218,10 @@ object AnalyticsCalculator {
             ),
             StatCardMetric(
                 kind = StatMetricKind.PUBLISHED,
-                label = "Published Videos",
+                label = strings.metricPublishedVideos,
                 count = publishedProjects.size,
-                trendLabel = if (filteredProjects.isEmpty()) "0% of pipeline"
-                else "${computePercentage(publishedProjects.size, filteredProjects.size).roundToInt()}% of projects",
+                trendLabel = if (filteredProjects.isEmpty()) strings.zeroPctPipeline
+                else strings.pctOfProjects(computePercentage(publishedProjects.size, filteredProjects.size).roundToInt()),
                 isPositiveTrend = if (publishedProjects.isNotEmpty()) true else null,
                 tone = StatSemanticTone.EMERALD,
                 targetRoute = "production",
@@ -233,10 +229,10 @@ object AnalyticsCalculator {
             ),
             StatCardMetric(
                 kind = StatMetricKind.PENDING_TASKS,
-                label = "Pending Tasks",
+                label = strings.metricPendingTasks,
                 count = pendingTasks.size,
-                trendLabel = if (filteredTasks.isEmpty()) "No tasks yet"
-                else "${pendingTasks.count { it.priority.equals("High", true) }} high priority",
+                trendLabel = if (filteredTasks.isEmpty()) strings.noTasksYet
+                else strings.highPriorityCount(pendingTasks.count { it.priority.equals("High", true) }),
                 isPositiveTrend = if (pendingTasks.isEmpty() && filteredTasks.isNotEmpty()) true else null,
                 tone = StatSemanticTone.ROSE,
                 targetRoute = "tasks",
@@ -244,10 +240,10 @@ object AnalyticsCalculator {
             ),
             StatCardMetric(
                 kind = StatMetricKind.COMPLETED_TASKS,
-                label = "Completed Tasks",
+                label = strings.metricCompletedTasks,
                 count = completedTasks.size,
-                trendLabel = if (filteredTasks.isEmpty()) "0% done"
-                else "${computePercentage(completedTasks.size, filteredTasks.size).roundToInt()}% done",
+                trendLabel = if (filteredTasks.isEmpty()) strings.pctDone(0)
+                else strings.pctDone(computePercentage(completedTasks.size, filteredTasks.size).roundToInt()),
                 isPositiveTrend = if (completedTasks.isNotEmpty()) true else null,
                 tone = StatSemanticTone.EMERALD,
                 targetRoute = "tasks",
@@ -286,47 +282,47 @@ object AnalyticsCalculator {
         val circularMetrics = listOf(
             CircularProgressMetric(
                 id = "production_progress",
-                title = "Video Production",
+                title = strings.ringVideoProduction,
                 completed = completedStagesSum,
                 total = totalStagesPossible,
                 percentage = productionProgressPct,
-                subtitle = if (totalStagesPossible == 0) "No active projects" else "$completedStagesSum / $totalStagesPossible stages",
+                subtitle = if (totalStagesPossible == 0) strings.ringNoActiveProjects else strings.stagesRatio(completedStagesSum, totalStagesPossible),
                 tone = StatSemanticTone.INDIGO
             ),
             CircularProgressMetric(
                 id = "task_completion",
-                title = "Task Completion",
+                title = strings.ringTaskCompletion,
                 completed = completedTasks.size,
                 total = filteredTasks.size,
                 percentage = taskCompletionPct,
-                subtitle = if (filteredTasks.isEmpty()) "No tasks added" else "${completedTasks.size} / ${filteredTasks.size} tasks",
+                subtitle = if (filteredTasks.isEmpty()) strings.ringNoTasksAdded else strings.tasksRatio(completedTasks.size, filteredTasks.size),
                 tone = StatSemanticTone.EMERALD
             ),
             CircularProgressMetric(
                 id = "weekly_goal",
-                title = "Weekly Goal",
+                title = strings.ringWeeklyGoal,
                 completed = createdLast7Days,
                 total = safeWeeklyTarget,
                 percentage = weeklyGoalPct,
-                subtitle = "$createdLast7Days / $safeWeeklyTarget items (7d)",
+                subtitle = strings.items7dRatio(createdLast7Days, safeWeeklyTarget),
                 tone = StatSemanticTone.CYAN
             ),
             CircularProgressMetric(
                 id = "monthly_goal",
-                title = "Monthly Goal",
+                title = strings.ringMonthlyGoal,
                 completed = createdLast30Days,
                 total = safeMonthlyTarget,
                 percentage = monthlyGoalPct,
-                subtitle = "$createdLast30Days / $safeMonthlyTarget items (30d)",
+                subtitle = strings.items30dRatio(createdLast30Days, safeMonthlyTarget),
                 tone = StatSemanticTone.VIOLET
             ),
             CircularProgressMetric(
                 id = "script_completion",
-                title = "Script Completion",
+                title = strings.ringScriptCompletion,
                 completed = completedScriptsCount,
                 total = filteredScripts.size,
                 percentage = scriptCompletionPct,
-                subtitle = if (filteredScripts.isEmpty()) "No scripts yet" else "$completedScriptsCount / ${filteredScripts.size} ready",
+                subtitle = if (filteredScripts.isEmpty()) strings.ringNoScriptsYet else strings.readyRatio(completedScriptsCount, filteredScripts.size),
                 tone = StatSemanticTone.BLUE
             )
         )
@@ -338,7 +334,7 @@ object AnalyticsCalculator {
                 filteredScripts.map { it.platform } +
                 filteredProjects.map { it.platform }
                 ).forEach { raw ->
-                    val key = raw.trim().ifBlank { "Unspecified" }
+                    val key = raw.trim().ifBlank { "" }
                     put(key, (get(key) ?: 0) + 1)
                 }
         }
@@ -347,48 +343,48 @@ object AnalyticsCalculator {
             .sortedByDescending { it.value }
             .map { (name, count) ->
                 ChartSlice(
-                    label = name,
+                    label = name.ifBlank { strings.unspecifiedLabel },
                     count = count,
                     percentage = computePercentage(count, platformTotal),
                     targetRoute = "titles",
-                    filterKey = name
+                    filterKey = name.ifBlank { null }
                 )
             }
 
         val statusCounts = buildMap<String, Int> {
             filteredProjects.forEach { project ->
-                val statusLabel = when {
+                val statusKey = when {
                     isProjectPublished(project) -> "Published"
                     project.status.equals("Scheduled", ignoreCase = true) || project.currentStage >= 3 -> "In Progress"
                     else -> "Draft"
                 }
-                put(statusLabel, (get(statusLabel) ?: 0) + 1)
+                put(statusKey, (get(statusKey) ?: 0) + 1)
             }
         }
         val statusTotal = statusCounts.values.sum()
         val videoStatusDistribution = statusCounts.entries
             .sortedByDescending { it.value }
-            .map { (status, count) ->
+            .map { (statusKey, count) ->
                 ChartSlice(
-                    label = status,
+                    label = strings.statusBadgeLabel(statusKey),
                     count = count,
                     percentage = computePercentage(count, statusTotal),
                     targetRoute = "production",
-                    filterKey = status
+                    filterKey = statusKey
                 )
             }
 
-        val noteFolderCounts = filteredNotes.groupingBy { it.folder.trim().ifBlank { "Uncategorized" } }.eachCount()
+        val noteFolderCounts = filteredNotes.groupingBy { it.folder.trim() }.eachCount()
         val notesTotal = noteFolderCounts.values.sum()
         val notesByCategory = noteFolderCounts.entries
             .sortedByDescending { it.value }
-            .map { (folder, count) ->
+            .map { (folderKey, count) ->
                 ChartSlice(
-                    label = folder,
+                    label = if (folderKey.isBlank()) strings.uncategorizedLabel else strings.noteFolderLabel(folderKey),
                     count = count,
                     percentage = computePercentage(count, notesTotal),
                     targetRoute = "notes",
-                    filterKey = folder
+                    filterKey = folderKey.ifBlank { null }
                 )
             }
 
@@ -405,7 +401,7 @@ object AnalyticsCalculator {
             val count = ideaPriorityCounts[priority] ?: 0
             if (count > 0) {
                 ChartSlice(
-                    label = priority,
+                    label = strings.priorityLabel(priority),
                     count = count,
                     percentage = computePercentage(count, ideasTotal),
                     targetRoute = "ideas",
@@ -419,14 +415,16 @@ object AnalyticsCalculator {
             timestamps = allContentTimestamps,
             days = 7,
             nowMillis = nowMillis,
-            targetRoute = "notes"
+            targetRoute = "notes",
+            strings = strings
         )
 
         val monthlyContentActivity = buildMonthlyBuckets(
             timestamps = allContentTimestamps,
             months = 6,
             nowMillis = nowMillis,
-            targetRoute = "production"
+            targetRoute = "production",
+            strings = strings
         )
 
         val completedTaskTimestamps = completedTasks.map { it.createdAt }
@@ -434,7 +432,8 @@ object AnalyticsCalculator {
             timestamps = completedTaskTimestamps,
             days = 7,
             nowMillis = nowMillis,
-            targetRoute = "tasks"
+            targetRoute = "tasks",
+            strings = strings
         )
 
         val platformContentCreation = platformCounts.entries
@@ -442,11 +441,11 @@ object AnalyticsCalculator {
             .take(6)
             .map { (platform, count) ->
                 ChartBarPoint(
-                    label = platform,
+                    label = platform.ifBlank { strings.unspecifiedLabel },
                     value = count,
-                    secondaryLabel = "$count items",
+                    secondaryLabel = strings.itemsCountLabel(count),
                     targetRoute = "titles",
-                    filterKey = platform
+                    filterKey = platform.ifBlank { null }
                 )
             }
 
@@ -454,7 +453,8 @@ object AnalyticsCalculator {
         val contentTrendLine = buildTrendSeries(
             timestamps = allContentTimestamps,
             range = filter.dateRange,
-            nowMillis = nowMillis
+            nowMillis = nowMillis,
+            strings = strings
         )
 
         // F. Video Production Funnel (all 8 stages)
@@ -466,7 +466,7 @@ object AnalyticsCalculator {
             val count = stageCounts[stage] ?: 0
             FunnelStageMetric(
                 stageNumber = stage,
-                stageLabel = funnelStageTitles[stage - 1],
+                stageLabel = strings.productionStageLabel(stage),
                 count = count,
                 percentageOfTotal = computePercentage(count, totalProjectsCount)
             )
@@ -476,7 +476,8 @@ object AnalyticsCalculator {
         val titleUsageAnalytics = calculateTitleUsageAnalytics(
             titles = filteredTitles,
             customPlatforms = customPlatforms,
-            selectedPlatformFilter = platformFilter
+            selectedPlatformFilter = platformFilter,
+            strings = strings
         )
 
         return DashboardAnalyticsState(
@@ -503,7 +504,8 @@ object AnalyticsCalculator {
     fun calculateTitleUsageAnalytics(
         titles: List<TitleBankEntity>,
         customPlatforms: List<CustomPlatformEntity> = emptyList(),
-        selectedPlatformFilter: String = "All"
+        selectedPlatformFilter: String = "All",
+        strings: StudioStrings = EnglishStrings
     ): TitleUsageAnalytics {
         val total = titles.size
         val fullyUsed = titles.count { it.usageStatus == TitleUsageStatus.USED }
@@ -517,29 +519,29 @@ object AnalyticsCalculator {
         val circularMetrics = listOf(
             CircularProgressMetric(
                 id = "title_package_usage",
-                title = "Title Package Usage",
+                title = strings.ringTitlePackageUsage,
                 completed = fullyUsed,
                 total = total,
                 percentage = usagePct,
-                subtitle = if (total == 0) "No titles saved" else "$fullyUsed / $total used",
+                subtitle = if (total == 0) strings.ringNoTitlesSaved else strings.usedRatio(fullyUsed, total),
                 tone = StatSemanticTone.EMERALD
             ),
             CircularProgressMetric(
                 id = "title_package_unused",
-                title = "Unused Titles",
+                title = strings.ringUnusedTitles,
                 completed = unused,
                 total = total,
                 percentage = unusedPct,
-                subtitle = if (total == 0) "No titles saved" else "$unused / $total unused",
+                subtitle = if (total == 0) strings.ringNoTitlesSaved else strings.unusedRatio(unused, total),
                 tone = StatSemanticTone.CYAN
             ),
             CircularProgressMetric(
                 id = "title_package_partial",
-                title = "Partially Used",
+                title = strings.ringPartiallyUsed,
                 completed = partiallyUsed,
                 total = total,
                 percentage = partialPct,
-                subtitle = if (total == 0) "No titles saved" else "$partiallyUsed / $total partial",
+                subtitle = if (total == 0) strings.ringNoTitlesSaved else strings.partialRatio(partiallyUsed, total),
                 tone = StatSemanticTone.AMBER
             )
         )
@@ -549,21 +551,21 @@ object AnalyticsCalculator {
         } else {
             listOf(
                 ChartSlice(
-                    label = TitleUsageStatus.USED.label,
+                    label = strings.titleUsageLabel(TitleUsageStatus.USED),
                     count = fullyUsed,
                     percentage = usagePct,
                     targetRoute = "titles",
                     filterKey = TitleUsageStatus.USED.name
                 ),
                 ChartSlice(
-                    label = TitleUsageStatus.PARTIALLY_USED.label,
+                    label = strings.titleUsageLabel(TitleUsageStatus.PARTIALLY_USED),
                     count = partiallyUsed,
                     percentage = partialPct,
                     targetRoute = "titles",
                     filterKey = TitleUsageStatus.PARTIALLY_USED.name
                 ),
                 ChartSlice(
-                    label = TitleUsageStatus.UNUSED.label,
+                    label = strings.titleUsageLabel(TitleUsageStatus.UNUSED),
                     count = unused,
                     percentage = unusedPct,
                     targetRoute = "titles",
@@ -579,32 +581,32 @@ object AnalyticsCalculator {
 
         val componentBars = listOf(
             ChartBarPoint(
-                label = "Titles",
+                label = strings.componentTitles,
                 value = titleCompUsed,
-                secondaryLabel = "Titles used: $titleCompUsed / $total",
+                secondaryLabel = strings.barTooltipRatio(strings.componentTitles, titleCompUsed, total),
                 targetRoute = "titles"
             ),
             ChartBarPoint(
-                label = "Descriptions",
+                label = strings.componentDescriptions,
                 value = descCompUsed,
-                secondaryLabel = "Descriptions used: $descCompUsed / $total",
+                secondaryLabel = strings.barTooltipRatio(strings.componentDescriptions, descCompUsed, total),
                 targetRoute = "titles"
             ),
             ChartBarPoint(
-                label = "Hashtags",
+                label = strings.componentHashtags,
                 value = hashtagsCompUsed,
-                secondaryLabel = "Hashtags used: $hashtagsCompUsed / $total",
+                secondaryLabel = strings.barTooltipRatio(strings.componentHashtags, hashtagsCompUsed, total),
                 targetRoute = "titles"
             ),
             ChartBarPoint(
-                label = "SEO Tags",
+                label = strings.componentSeoTags,
                 value = seoTagsCompUsed,
-                secondaryLabel = "SEO Tags used: $seoTagsCompUsed / $total",
+                secondaryLabel = strings.barTooltipRatio(strings.componentSeoTags, seoTagsCompUsed, total),
                 targetRoute = "titles"
             )
         )
 
-        val corePlatforms = listOf("YouTube", "AtoPlay", "Bideo", "Soraivy")
+        val corePlatforms = listOf("BharatTube", "AtoPlay", "Soraivy", "Bideo", "YouTube")
         val customPlatformNames = customPlatforms.map { it.name.trim() }.filter { it.isNotBlank() }
         val customLookup = customPlatformNames.map { it.lowercase() }.toSet()
         val extraPlatformsFromTitles = titles.map { it.platform.trim() }.filter { it.isNotBlank() }
@@ -655,19 +657,19 @@ object AnalyticsCalculator {
         currentStart: Long,
         previousStart: Long,
         nowMillis: Long,
-        windowDays: Int
+        windowDays: Int,
+        strings: StudioStrings
     ): String {
         val currentCount = timestamps.count { it in currentStart..nowMillis }
         val prevCount = timestamps.count { it in previousStart until currentStart }
         return when {
-            currentCount == 0 && prevCount == 0 -> "0 in ${windowDays}d"
-            prevCount == 0 -> "+$currentCount in ${windowDays}d"
+            currentCount == 0 && prevCount == 0 -> strings.trendZeroInDays(windowDays)
+            prevCount == 0 -> strings.trendAddedInDays(currentCount, windowDays)
             else -> {
                 val deltaPct = (((currentCount - prevCount).toFloat() / prevCount.toFloat()) * 100f).roundToInt()
                 when {
-                    deltaPct > 0 -> "+$deltaPct% vs prev"
-                    deltaPct < 0 -> "$deltaPct% vs prev"
-                    else -> "Steady ($currentCount)"
+                    deltaPct != 0 -> strings.trendPctVsPrev(deltaPct)
+                    else -> strings.trendSteady(currentCount)
                 }
             }
         }
@@ -703,14 +705,23 @@ object AnalyticsCalculator {
         timestamps: List<Long>,
         days: Int,
         nowMillis: Long,
-        targetRoute: String
+        targetRoute: String,
+        strings: StudioStrings
     ): List<ChartBarPoint> {
-        val dayFmt = SimpleDateFormat("EEE", Locale.getDefault())
-        val fullFmt = SimpleDateFormat("MMM d", Locale.getDefault())
-        val todayStart = startOfDay(nowMillis)
+        val locale = strings.language.toJavaLocale()
+        val dayFmt = SimpleDateFormat("EEE", locale)
+        val fullFmt = SimpleDateFormat("MMM d", locale)
+        val baseStart = startOfDay(nowMillis)
         return (days - 1 downTo 0).map { offset ->
-            val bucketStart = todayStart - (offset * DAY_MS)
-            val bucketEnd = bucketStart + DAY_MS - 1
+            val calStart = Calendar.getInstance().apply {
+                timeInMillis = baseStart
+                add(Calendar.DAY_OF_YEAR, -offset)
+            }
+            val calEnd = (calStart.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
+            val bucketStart = calStart.timeInMillis
+            val bucketEnd = calEnd.timeInMillis - 1
             val count = timestamps.count { it in bucketStart..bucketEnd }
             val date = Date(bucketStart)
             ChartBarPoint(
@@ -726,10 +737,12 @@ object AnalyticsCalculator {
         timestamps: List<Long>,
         months: Int,
         nowMillis: Long,
-        targetRoute: String
+        targetRoute: String,
+        strings: StudioStrings
     ): List<ChartBarPoint> {
-        val monthFmt = SimpleDateFormat("MMM", Locale.getDefault())
-        val fullFmt = SimpleDateFormat("MMM yyyy", Locale.getDefault())
+        val locale = strings.language.toJavaLocale()
+        val monthFmt = SimpleDateFormat("MMM", locale)
+        val fullFmt = SimpleDateFormat("MMM yyyy", locale)
         val baseCal = Calendar.getInstance().apply {
             timeInMillis = nowMillis
             set(Calendar.DAY_OF_MONTH, 1)
@@ -757,9 +770,10 @@ object AnalyticsCalculator {
     private fun buildTrendSeries(
         timestamps: List<Long>,
         range: DateRangeFilter,
-        nowMillis: Long
+        nowMillis: Long,
+        strings: StudioStrings
     ): List<ChartLinePoint> {
-        val shortDateFmt = SimpleDateFormat("MMM d", Locale.getDefault())
+        val shortDateFmt = SimpleDateFormat("MMM d", strings.language.toJavaLocale())
         val todayStart = startOfDay(nowMillis)
 
         return when (range) {
@@ -772,12 +786,11 @@ object AnalyticsCalculator {
                     ChartLinePoint(
                         label = label,
                         value = count,
-                        tooltipDetail = "$label: $count created"
+                        tooltipDetail = strings.linePointTooltip(label, count)
                     )
                 }
             }
             DateRangeFilter.LAST_30_DAYS -> {
-                // 6 buckets of 5 days each for clean, readable mobile axis labels
                 (5 downTo 0).map { bucketIdx ->
                     val bucketEnd = todayStart + DAY_MS - 1 - (bucketIdx * 5 * DAY_MS)
                     val bucketStart = bucketEnd - (5 * DAY_MS) + 1
@@ -791,7 +804,6 @@ object AnalyticsCalculator {
                 }
             }
             DateRangeFilter.LAST_90_DAYS -> {
-                // 6 buckets of 15 days each
                 (5 downTo 0).map { bucketIdx ->
                     val bucketEnd = todayStart + DAY_MS - 1 - (bucketIdx * 15 * DAY_MS)
                     val bucketStart = bucketEnd - (15 * DAY_MS) + 1

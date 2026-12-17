@@ -56,12 +56,12 @@ class CreatorStudioTest {
 
     @Test
     fun `json export and import preserves all modules, custom platforms, and title usage tracking`() = runTest {
-        repository.addCustomPlatform("BharatTube")
+        repository.addCustomPlatform("Instagram")
         repository.insertNote(NoteEntity(title = "Test Note", content = "Body", folder = "YouTube"))
         val titleId = repository.insertTitle(
             TitleBankEntity(
                 videoTitle = "Best Video Title",
-                platform = "BharatTube",
+                platform = "Instagram",
                 status = "Ready",
                 isTitleUsed = true,
                 isDescriptionUsed = false,
@@ -93,10 +93,10 @@ class CreatorStudioTest {
         assertEquals(10, importResult.getOrNull())
 
         assertEquals(1, repository.allCustomPlatforms.first().size)
-        assertEquals("BharatTube", repository.allCustomPlatforms.first().first().name)
+        assertEquals("Instagram", repository.allCustomPlatforms.first().first().name)
 
         val restoredTitle = repository.allTitles.first().first()
-        assertEquals("BharatTube", restoredTitle.platform)
+        assertEquals("Instagram", restoredTitle.platform)
         assertEquals("Ready", restoredTitle.status)
         assertEquals(TitleUsageStatus.PARTIALLY_USED, restoredTitle.usageStatus)
         assertTrue(restoredTitle.isTitleUsed)
@@ -131,26 +131,38 @@ class CreatorStudioTest {
     @Test
     fun `custom platforms CRUD, rename propagation, and safe delete preserve title records`() = runTest {
         assertTrue(repository.addCustomPlatform("YouTube").isFailure)
+        assertTrue(repository.addCustomPlatform("BharatTube").isFailure)
+        assertTrue(repository.addCustomPlatform("AtoPlay").isFailure)
+        assertTrue(repository.addCustomPlatform("Soraivy").isFailure)
+        assertTrue(repository.addCustomPlatform("Bideo").isFailure)
         assertTrue(repository.addCustomPlatform("   ").isFailure)
-        val bharatId = repository.addCustomPlatform("BharatTube").getOrThrow()
-        assertTrue(repository.addCustomPlatform("bharattube").isFailure)
+        val bharatId = repository.addCustomPlatform("Instagram").getOrThrow()
+        assertTrue(repository.addCustomPlatform("instagram").isFailure)
         repository.addCustomPlatform("Moj").getOrThrow()
 
-        repository.insertTitle(TitleBankEntity(videoTitle = "Hindi Tech", platform = "BharatTube", status = "Ready"))
+        // Built-in platforms cannot be deleted even if a record existed
+        assertTrue(
+            repository.deleteCustomPlatform(
+                com.example.data.local.entity.CustomPlatformEntity(id = 999L, name = "BharatTube"),
+                reassignToPlatform = null
+            ).isFailure
+        )
+
+        repository.insertTitle(TitleBankEntity(videoTitle = "Hindi Tech", platform = "Instagram", status = "Ready"))
         repository.insertTitle(TitleBankEntity(videoTitle = "Short Clip", platform = "Moj", status = "Draft"))
 
-        val bharatPlatform = repository.allCustomPlatforms.first().first { it.id == bharatId }
-        assertTrue(repository.renameCustomPlatform(bharatPlatform, "BharatTube India", updateAssociatedTitles = true).isSuccess)
+        val instaPlatform = repository.allCustomPlatforms.first().first { it.id == bharatId }
+        assertTrue(repository.renameCustomPlatform(instaPlatform, "Instagram Reels", updateAssociatedTitles = true).isSuccess)
 
         val renamedTitle = repository.allTitles.first().first { it.videoTitle == "Hindi Tech" }
-        assertEquals("BharatTube India", renamedTitle.platform)
+        assertEquals("Instagram Reels", renamedTitle.platform)
 
-        // Delete with reassignment -> title moved to YouTube, not deleted
-        val updatedBharat = repository.allCustomPlatforms.first().first { it.id == bharatId }
-        repository.deleteCustomPlatform(updatedBharat, reassignToPlatform = "YouTube")
+        // Delete with reassignment -> title moved to BharatTube, not deleted
+        val updatedInsta = repository.allCustomPlatforms.first().first { it.id == bharatId }
+        repository.deleteCustomPlatform(updatedInsta, reassignToPlatform = "BharatTube")
         assertEquals(1, repository.allCustomPlatforms.first().size)
         val reassignedTitle = repository.allTitles.first().first { it.videoTitle == "Hindi Tech" }
-        assertEquals("YouTube", reassignedTitle.platform)
+        assertEquals("BharatTube", reassignedTitle.platform)
 
         // Delete with retain label -> title retains "Moj"
         val mojPlatform = repository.allCustomPlatforms.first().first { it.name == "Moj" }

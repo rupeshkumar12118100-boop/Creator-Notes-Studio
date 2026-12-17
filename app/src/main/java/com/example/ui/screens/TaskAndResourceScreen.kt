@@ -74,6 +74,7 @@ fun TaskAndResourceScreen(
     onDismissAddDialog: () -> Unit = {}
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     val context = LocalContext.current
     val tasks by viewModel.allTasks.collectAsState()
     val resources by viewModel.allResources.collectAsState()
@@ -133,7 +134,7 @@ fun TaskAndResourceScreen(
                 onClick = { selectedTab = 0 },
                 text = {
                     Text(
-                        text = "Task Checklist (${tasks.count { !it.isCompleted }})",
+                        text = strings.tabTaskChecklistCount(tasks.count { !it.isCompleted }),
                         fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Medium
                     )
                 }
@@ -143,7 +144,7 @@ fun TaskAndResourceScreen(
                 onClick = { selectedTab = 1 },
                 text = {
                     Text(
-                        text = "Creator Resources (${resources.size})",
+                        text = strings.tabResourcesCount(resources.size),
                         fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Medium
                     )
                 }
@@ -160,18 +161,18 @@ fun TaskAndResourceScreen(
                 StudioFilterChip(
                     selected = taskStatusFilter == null,
                     onClick = { taskStatusFilter = null },
-                    label = "All (${tasks.size})"
+                    label = strings.allCountLabel(tasks.size)
                 )
                 StudioFilterChip(
                     selected = taskStatusFilter == false,
                     onClick = { taskStatusFilter = false },
-                    label = "Pending (${tasks.count { !it.isCompleted }})",
+                    label = strings.pendingCountLabel(tasks.count { !it.isCompleted }),
                     selectedTint = colors.error
                 )
                 StudioFilterChip(
                     selected = taskStatusFilter == true,
                     onClick = { taskStatusFilter = true },
-                    label = "Completed (${tasks.count { it.isCompleted }})",
+                    label = strings.completedCountLabel(tasks.count { it.isCompleted }),
                     selectedTint = colors.success
                 )
             }
@@ -179,9 +180,9 @@ fun TaskAndResourceScreen(
             if (filteredTasks.isEmpty()) {
                 StudioEmptyState(
                     icon = Icons.Rounded.CheckCircle,
-                    title = if (taskStatusFilter == false) "All tasks completed!" else "No tasks found",
-                    subtitle = "Add tasks to keep your filming, editing, and publishing milestones on track.",
-                    actionLabel = "Add Task",
+                    title = if (taskStatusFilter == false) strings.allTasksCompletedTitle else strings.noTasksFoundTitle,
+                    subtitle = strings.tasksEmptySubtitle,
+                    actionLabel = strings.addTaskAction,
                     onActionClick = { isAddingTask = true }
                 )
             } else {
@@ -231,7 +232,7 @@ fun TaskAndResourceScreen(
                                             task.priority.equals("Medium", true) -> colors.cyan
                                             else -> colors.success
                                         }
-                                        StudioBadge(text = task.priority, color = pColor)
+                                        StudioBadge(text = strings.priorityLabel(task.priority), color = pColor)
                                         StudioBadge(text = task.category, color = colors.primary)
                                     }
                                 }
@@ -239,7 +240,7 @@ fun TaskAndResourceScreen(
                                 IconButton(onClick = { taskToEdit = task }) {
                                     Icon(
                                         imageVector = Icons.Rounded.Edit,
-                                        contentDescription = "Edit",
+                                        contentDescription = strings.edit,
                                         tint = colors.textSecondary,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -247,7 +248,7 @@ fun TaskAndResourceScreen(
                                 IconButton(onClick = { taskToDelete = task }) {
                                     Icon(
                                         imageVector = Icons.Rounded.Delete,
-                                        contentDescription = "Delete",
+                                        contentDescription = strings.delete,
                                         tint = colors.error,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -261,9 +262,9 @@ fun TaskAndResourceScreen(
             if (resources.isEmpty()) {
                 StudioEmptyState(
                     icon = Icons.Rounded.Bookmark,
-                    title = "No creator resources yet",
-                    subtitle = "Save links to audio libraries, policy docs, and creator tools.",
-                    actionLabel = "Add Resource",
+                    title = strings.noResourcesTitle,
+                    subtitle = strings.resourcesEmptySubtitle,
+                    actionLabel = strings.addResourceAction,
                     onActionClick = { isAddingResource = true }
                 )
             } else {
@@ -280,7 +281,7 @@ fun TaskAndResourceScreen(
                                         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(resource.url))
                                         context.startActivity(intent)
                                     } catch (_: Exception) {
-                                        Toast.makeText(context, "Could not open URL: ${resource.url}", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, strings.couldNotOpenUrlToast(resource.url), Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             }
@@ -296,7 +297,7 @@ fun TaskAndResourceScreen(
                                     if (resource.url.isNotBlank()) {
                                         Icon(
                                             imageVector = Icons.Rounded.OpenInNew,
-                                            contentDescription = "Open Link",
+                                            contentDescription = strings.openLinkDesc,
                                             tint = colors.primary,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -304,7 +305,7 @@ fun TaskAndResourceScreen(
                                     IconButton(onClick = { resourceToEdit = resource }) {
                                         Icon(
                                             imageVector = Icons.Rounded.Edit,
-                                            contentDescription = "Edit",
+                                            contentDescription = strings.edit,
                                             tint = colors.textSecondary,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -312,7 +313,7 @@ fun TaskAndResourceScreen(
                                     IconButton(onClick = { resourceToDelete = resource }) {
                                         Icon(
                                             imageVector = Icons.Rounded.Delete,
-                                            contentDescription = "Delete",
+                                            contentDescription = strings.delete,
                                             tint = colors.error,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -405,8 +406,8 @@ fun TaskAndResourceScreen(
         AlertDialog(
             onDismissRequest = { taskToDelete = null },
             containerColor = colors.surfaceElevated,
-            title = { Text("Delete Task", fontWeight = FontWeight.Bold) },
-            text = { Text("Are you sure you want to delete '${task.title}'?") },
+            title = { Text(strings.deleteTaskTitle, fontWeight = FontWeight.Bold) },
+            text = { Text(strings.deleteConfirmMessage(task.title)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -415,11 +416,11 @@ fun TaskAndResourceScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = colors.error)
                 ) {
-                    Text("Delete")
+                    Text(strings.delete)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { taskToDelete = null }) { Text("Cancel") }
+                TextButton(onClick = { taskToDelete = null }) { Text(strings.cancel) }
             }
         )
     }
@@ -428,8 +429,8 @@ fun TaskAndResourceScreen(
         AlertDialog(
             onDismissRequest = { resourceToDelete = null },
             containerColor = colors.surfaceElevated,
-            title = { Text("Delete Resource", fontWeight = FontWeight.Bold) },
-            text = { Text("Are you sure you want to delete resource '${res.title}'?") },
+            title = { Text(strings.deleteResourceTitle, fontWeight = FontWeight.Bold) },
+            text = { Text(strings.deleteResourceConfirmMessage(res.title)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -438,11 +439,11 @@ fun TaskAndResourceScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = colors.error)
                 ) {
-                    Text("Delete")
+                    Text(strings.delete)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { resourceToDelete = null }) { Text("Cancel") }
+                TextButton(onClick = { resourceToDelete = null }) { Text(strings.cancel) }
             }
         )
     }
@@ -455,6 +456,7 @@ private fun TaskEditDialog(
     onSave: (TaskEntity) -> Unit
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     var title by remember { mutableStateOf(task?.title ?: "") }
     var description by remember { mutableStateOf(task?.description ?: "") }
     var priority by remember { mutableStateOf(task?.priority ?: "Medium") }
@@ -463,7 +465,7 @@ private fun TaskEditDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surfaceElevated,
-        title = { Text(if (task == null) "Add Creator Task" else "Edit Task", fontWeight = FontWeight.Bold) },
+        title = { Text(if (task == null) strings.addCreatorTaskTitle else strings.editTaskTitle, fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -472,7 +474,7 @@ private fun TaskEditDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Task Title") },
+                    label = { Text(strings.taskTitleLabel) },
                     colors = studioTextFieldColors(),
                     shape = RoundedCornerShape(StudioRadius.md),
                     modifier = Modifier.fillMaxWidth()
@@ -480,7 +482,7 @@ private fun TaskEditDialog(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Details (optional)") },
+                    label = { Text(strings.detailsOptionalLabel) },
                     colors = studioTextFieldColors(),
                     shape = RoundedCornerShape(StudioRadius.md),
                     modifier = Modifier.fillMaxWidth()
@@ -490,7 +492,7 @@ private fun TaskEditDialog(
                         StudioFilterChip(
                             selected = priority.equals(level, true),
                             onClick = { priority = level },
-                            label = level,
+                            label = strings.priorityLabel(level),
                             selectedTint = when (level) {
                                 "High" -> colors.error
                                 "Medium" -> colors.cyan
@@ -502,7 +504,7 @@ private fun TaskEditDialog(
                 OutlinedTextField(
                     value = category,
                     onValueChange = { category = it },
-                    label = { Text("Category") },
+                    label = { Text(strings.categoryLabel) },
                     colors = studioTextFieldColors(),
                     shape = RoundedCornerShape(StudioRadius.md),
                     modifier = Modifier.fillMaxWidth()
@@ -531,14 +533,14 @@ private fun TaskEditDialog(
                 shape = RoundedCornerShape(StudioRadius.sm),
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             ) {
-                Text("Save")
+                Text(strings.save)
             }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-            ) { Text("Cancel") }
+            ) { Text(strings.cancel) }
         }
     )
 }
@@ -550,6 +552,7 @@ private fun ResourceEditDialog(
     onSave: (ResourceEntity) -> Unit
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     var title by remember { mutableStateOf(resource?.title ?: "") }
     var category by remember { mutableStateOf(resource?.category ?: "Creator Tools") }
     var description by remember { mutableStateOf(resource?.description ?: "") }
@@ -558,7 +561,7 @@ private fun ResourceEditDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surfaceElevated,
-        title = { Text(if (resource == null) "Add Resource" else "Edit Resource", fontWeight = FontWeight.Bold) },
+        title = { Text(if (resource == null) strings.addResourceAction else strings.editResourceTitle, fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -567,7 +570,7 @@ private fun ResourceEditDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Resource Title") },
+                    label = { Text(strings.resourceTitleLabel) },
                     colors = studioTextFieldColors(),
                     shape = RoundedCornerShape(StudioRadius.md),
                     modifier = Modifier.fillMaxWidth()
@@ -575,7 +578,7 @@ private fun ResourceEditDialog(
                 OutlinedTextField(
                     value = category,
                     onValueChange = { category = it },
-                    label = { Text("Category") },
+                    label = { Text(strings.categoryLabel) },
                     colors = studioTextFieldColors(),
                     shape = RoundedCornerShape(StudioRadius.md),
                     modifier = Modifier.fillMaxWidth()
@@ -583,7 +586,7 @@ private fun ResourceEditDialog(
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
-                    label = { Text("URL (https://...)") },
+                    label = { Text(strings.urlHintLabel) },
                     colors = studioTextFieldColors(),
                     shape = RoundedCornerShape(StudioRadius.md),
                     modifier = Modifier.fillMaxWidth()
@@ -591,7 +594,7 @@ private fun ResourceEditDialog(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Description") },
+                    label = { Text(strings.descriptionLabel) },
                     colors = studioTextFieldColors(),
                     shape = RoundedCornerShape(StudioRadius.md),
                     modifier = Modifier.fillMaxWidth()
@@ -620,14 +623,14 @@ private fun ResourceEditDialog(
                 shape = RoundedCornerShape(StudioRadius.sm),
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             ) {
-                Text("Save")
+                Text(strings.save)
             }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-            ) { Text("Cancel") }
+            ) { Text(strings.cancel) }
         }
     )
 }

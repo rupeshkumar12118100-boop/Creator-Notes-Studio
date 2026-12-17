@@ -89,6 +89,7 @@ fun ProductionTrackerScreen(
     onDismissAddDialog: () -> Unit = {}
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     val projects by viewModel.allVideoProjects.collectAsState()
     val pendingFilter by viewModel.pendingFilterRequest.collectAsState()
 
@@ -132,7 +133,9 @@ fun ProductionTrackerScreen(
     val scheduledProjects = remember(projects) {
         projects.filter { it.scheduledDate != null }.sortedBy { it.scheduledDate ?: 0L }
     }
-    val dateFormatter = remember { SimpleDateFormat("EEEE, MMMM dd, yyyy", Locale.getDefault()) }
+    val dateFormatter = remember(strings.language) {
+        SimpleDateFormat("EEEE, MMMM dd, yyyy", strings.language.toJavaLocale())
+    }
 
     Column(
         modifier = Modifier
@@ -155,7 +158,7 @@ fun ProductionTrackerScreen(
                 onClick = { selectedTab = 0 },
                 text = {
                     Text(
-                        text = "Workflow Stages (${projects.size})",
+                        text = strings.workflowStagesCount(projects.size),
                         fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Medium
                     )
                 }
@@ -165,7 +168,7 @@ fun ProductionTrackerScreen(
                 onClick = { selectedTab = 1 },
                 text = {
                     Text(
-                        text = "Content Calendar",
+                        text = strings.contentCalendarTab,
                         fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Medium
                     )
                 }
@@ -182,7 +185,7 @@ fun ProductionTrackerScreen(
                         StudioFilterChip(
                             selected = true,
                             onClick = { stageFilter = null },
-                            label = "${stageNames.getOrElse(st - 1) { "Stage $st" }} ×",
+                            label = "$st. ${strings.productionStageLabel(st)} ×",
                             selectedTint = colors.violet
                         )
                     }
@@ -192,7 +195,7 @@ fun ProductionTrackerScreen(
                         StudioFilterChip(
                             selected = true,
                             onClick = { statusFilter = null },
-                            label = "$status ×",
+                            label = "${strings.statusBadgeLabel(status)} ×",
                             selectedTint = colors.primary
                         )
                     }
@@ -203,9 +206,9 @@ fun ProductionTrackerScreen(
         if (selectedTab == 0 && filteredProjects.isEmpty()) {
             StudioEmptyState(
                 icon = Icons.Rounded.Movie,
-                title = "No video projects match",
-                subtitle = "Track your videos from Idea to Published across 8 structured production stages.",
-                actionLabel = if (stageFilter != null || statusFilter != null) "Clear Filter" else "New Video Project",
+                title = strings.noProjectsMatchTitle,
+                subtitle = strings.projectsEmptySubtitle,
+                actionLabel = if (stageFilter != null || statusFilter != null) strings.clearFilterAction else strings.newVideoProjectAction,
                 onActionClick = {
                     if (stageFilter != null || statusFilter != null) {
                         stageFilter = null
@@ -218,9 +221,9 @@ fun ProductionTrackerScreen(
         } else if (selectedTab == 1 && scheduledProjects.isEmpty()) {
             StudioEmptyState(
                 icon = Icons.Rounded.CalendarMonth,
-                title = "No scheduled publishing dates",
-                subtitle = "Edit or create a video project and set a target release window to populate your calendar.",
-                actionLabel = "New Project",
+                title = strings.noScheduledDatesTitle,
+                subtitle = strings.noScheduledDatesSubtitle,
+                actionLabel = strings.newProjectAction,
                 onActionClick = { isAdding = true }
             )
         } else {
@@ -265,7 +268,7 @@ fun ProductionTrackerScreen(
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = "${item.platform} • ${stageNames.getOrElse(item.currentStage - 1) { "In Progress" }}",
+                                        text = "${item.platform} • ${strings.productionStageLabel(item.currentStage)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.textSecondary
                                     )
@@ -273,7 +276,7 @@ fun ProductionTrackerScreen(
                                 IconButton(onClick = { projectToEdit = item }) {
                                     Icon(
                                         imageVector = Icons.Rounded.Edit,
-                                        contentDescription = "Edit Schedule",
+                                        contentDescription = strings.editScheduleDesc,
                                         tint = colors.textSecondary
                                     )
                                 }
@@ -307,8 +310,8 @@ fun ProductionTrackerScreen(
         AlertDialog(
             onDismissRequest = { projectToDelete = null },
             containerColor = colors.surfaceElevated,
-            title = { Text("Delete Project", fontWeight = FontWeight.Bold) },
-            text = { Text("Are you sure you want to delete '${project.title}'?") },
+            title = { Text(strings.deleteProjectTitle, fontWeight = FontWeight.Bold) },
+            text = { Text(strings.deleteConfirmMessage(project.title)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -317,12 +320,12 @@ fun ProductionTrackerScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = colors.error)
                 ) {
-                    Text("Delete")
+                    Text(strings.delete)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { projectToDelete = null }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -337,8 +340,9 @@ private fun ProductionProjectCard(
     onStageChange: (Int) -> Unit
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     val progress = (project.currentStage / 8f).coerceIn(0.125f, 1f)
-    val stageName = stageNames.getOrElse(project.currentStage - 1) { "Stage ${project.currentStage}" }
+    val stageName = "${project.currentStage}. ${strings.productionStageLabel(project.currentStage)}"
 
     StudioCard(modifier = Modifier.testTag("project_card_${project.id}")) {
         Row(
@@ -350,7 +354,7 @@ private fun ProductionProjectCard(
                 StudioBadge(text = project.platform, color = colors.primary)
                 if (project.currentStage >= 8) {
                     StudioBadge(
-                        text = "Published",
+                        text = strings.statusPublished,
                         color = colors.success,
                         leadingIcon = Icons.Rounded.Verified
                     )
@@ -361,7 +365,7 @@ private fun ProductionProjectCard(
                 IconButton(onClick = onEdit) {
                     Icon(
                         imageVector = Icons.Rounded.Edit,
-                        contentDescription = "Edit",
+                        contentDescription = strings.edit,
                         tint = colors.textSecondary,
                         modifier = Modifier.size(18.dp)
                     )
@@ -369,7 +373,7 @@ private fun ProductionProjectCard(
                 IconButton(onClick = onDelete) {
                     Icon(
                         imageVector = Icons.Rounded.Delete,
-                        contentDescription = "Delete",
+                        contentDescription = strings.delete,
                         tint = colors.error,
                         modifier = Modifier.size(18.dp)
                     )
@@ -448,7 +452,7 @@ private fun ProductionProjectCard(
             ) {
                 Icon(Icons.Rounded.KeyboardArrowLeft, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Prev Stage", fontSize = 12.sp)
+                Text(strings.prevStageBtn, fontSize = 12.sp)
             }
 
             Button(
@@ -460,7 +464,7 @@ private fun ProductionProjectCard(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 modifier = Modifier.defaultMinSize(minHeight = 42.dp)
             ) {
-                Text("Next Stage", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(strings.nextStageBtn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.width(4.dp))
                 Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(16.dp))
             }
@@ -475,6 +479,7 @@ private fun ProjectEditDialog(
     onSave: (VideoProjectEntity) -> Unit
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     var title by remember { mutableStateOf(project?.title ?: "") }
     var platform by remember { mutableStateOf(project?.platform ?: "YouTube") }
     var category by remember { mutableStateOf(project?.category ?: "General") }
@@ -485,7 +490,7 @@ private fun ProjectEditDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surfaceElevated,
-        title = { Text(if (project == null) "New Video Project" else "Edit Project", fontWeight = FontWeight.Bold) },
+        title = { Text(if (project == null) strings.newVideoProjectAction else strings.editProjectTitle, fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -494,7 +499,7 @@ private fun ProjectEditDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Video Project Title") },
+                    label = { Text(strings.videoProjectTitleLabel) },
                     colors = studioTextFieldColors(),
                     shape = RoundedCornerShape(StudioRadius.md),
                     modifier = Modifier.fillMaxWidth()
@@ -506,7 +511,7 @@ private fun ProjectEditDialog(
                     OutlinedTextField(
                         value = platform,
                         onValueChange = { platform = it },
-                        label = { Text("Platform") },
+                        label = { Text(strings.platformLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.weight(1f)
@@ -514,7 +519,7 @@ private fun ProjectEditDialog(
                     OutlinedTextField(
                         value = stageStr,
                         onValueChange = { stageStr = it },
-                        label = { Text("Stage (1 to 8)") },
+                        label = { Text("${strings.stageInputLabel} (1-8)") },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.weight(1f)
@@ -523,7 +528,7 @@ private fun ProjectEditDialog(
                 OutlinedTextField(
                     value = daysInFuture,
                     onValueChange = { daysInFuture = it },
-                    label = { Text("Schedule in (X) days") },
+                    label = { Text(strings.scheduleInDaysLabel) },
                     colors = studioTextFieldColors(),
                     shape = RoundedCornerShape(StudioRadius.md),
                     modifier = Modifier.fillMaxWidth()
@@ -531,7 +536,7 @@ private fun ProjectEditDialog(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Production Notes / Checklist") },
+                    label = { Text(strings.productionNotesLabel) },
                     colors = studioTextFieldColors(),
                     shape = RoundedCornerShape(StudioRadius.md),
                     modifier = Modifier
@@ -574,7 +579,7 @@ private fun ProjectEditDialog(
                 shape = RoundedCornerShape(StudioRadius.sm),
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             ) {
-                Text("Save")
+                Text(strings.save)
             }
         },
         dismissButton = {
@@ -582,7 +587,7 @@ private fun ProjectEditDialog(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             ) {
-                Text("Cancel")
+                Text(strings.cancel)
             }
         }
     )

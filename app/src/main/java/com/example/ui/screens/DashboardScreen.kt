@@ -102,11 +102,14 @@ fun DashboardScreen(
     onOpenAddTitle: () -> Unit
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     val analytics by viewModel.analyticsState.collectAsState()
     val pinnedNotes by viewModel.activeNotes.collectAsState()
     val scheduledVideos by viewModel.scheduledProjects.collectAsState()
     val onlyPinned = remember(pinnedNotes) { pinnedNotes.filter { it.isPinned } }
-    val dateFormat = remember { SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()) }
+    val dateFormat = remember(strings.language) {
+        SimpleDateFormat("MMM dd, yyyy", strings.language.toJavaLocale())
+    }
 
     val hasActiveFilter = analytics.filter.selectedPlatform != "All" ||
         analytics.filter.selectedCategory != "All" ||
@@ -134,14 +137,14 @@ fun DashboardScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Creator Notes Studio",
+                            text = strings.appTitle,
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Your Personal Content Creation Workspace",
+                            text = strings.appTagline,
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.78f)
                         )
@@ -157,7 +160,7 @@ fun DashboardScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
-                            contentDescription = "Global Search",
+                            contentDescription = strings.actionGlobalSearch,
                             tint = Color.White
                         )
                     }
@@ -168,7 +171,7 @@ fun DashboardScreen(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(StudioSpacing.sm)) {
                     item {
                         HeroQuickActionButton(
-                            label = "Note",
+                            label = strings.quickActionNote,
                             icon = Icons.Rounded.Description,
                             accent = colors.primary,
                             onClick = onOpenAddNote
@@ -176,7 +179,7 @@ fun DashboardScreen(
                     }
                     item {
                         HeroQuickActionButton(
-                            label = "Idea",
+                            label = strings.quickActionIdea,
                             icon = Icons.Rounded.Lightbulb,
                             accent = colors.warning,
                             onClick = onOpenAddIdea
@@ -184,7 +187,7 @@ fun DashboardScreen(
                     }
                     item {
                         HeroQuickActionButton(
-                            label = "Title",
+                            label = strings.quickActionTitle,
                             icon = Icons.Rounded.Title,
                             accent = colors.cyan,
                             onClick = onOpenAddTitle
@@ -192,7 +195,7 @@ fun DashboardScreen(
                     }
                     item {
                         HeroQuickActionButton(
-                            label = "AI Tools",
+                            label = strings.quickActionAiTools,
                             icon = Icons.Rounded.AutoAwesome,
                             accent = colors.violet,
                             showPlus = false,
@@ -224,13 +227,13 @@ fun DashboardScreen(
                         )
                         Column {
                             Text(
-                                text = "Studio Analytics",
+                                text = strings.studioAnalyticsTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.textPrimary
                             )
                             Text(
-                                text = "Live metrics from your workspace database",
+                                text = strings.studioAnalyticsSubtitle,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.textSecondary
                             )
@@ -244,11 +247,11 @@ fun DashboardScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.FilterAltOff,
-                                contentDescription = "Reset analytics filters",
+                                contentDescription = strings.resetAnalyticsFiltersDesc,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Reset", style = MaterialTheme.typography.labelMedium)
+                            Text(strings.reset, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -257,7 +260,7 @@ fun DashboardScreen(
 
                 // Date Range chips
                 Text(
-                    text = "Time Window",
+                    text = strings.timeWindowLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textMuted,
                     fontWeight = FontWeight.SemiBold
@@ -271,7 +274,7 @@ fun DashboardScreen(
                         StudioFilterChip(
                             selected = analytics.filter.dateRange == range,
                             onClick = { viewModel.setAnalyticsDateRange(range) },
-                            label = range.label,
+                            label = strings.dateRangeLabel(range),
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -281,7 +284,7 @@ fun DashboardScreen(
                 if (analytics.availablePlatforms.size > 1) {
                     Spacer(modifier = Modifier.height(StudioSpacing.sm))
                     Text(
-                        text = "Platform",
+                        text = strings.platformLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textMuted,
                         fontWeight = FontWeight.SemiBold
@@ -292,7 +295,7 @@ fun DashboardScreen(
                             StudioFilterChip(
                                 selected = analytics.filter.selectedPlatform == platform,
                                 onClick = { viewModel.setAnalyticsPlatform(platform) },
-                                label = platform,
+                                label = if (platform == "All") strings.allLabel else platform,
                                 selectedTint = colors.cyan
                             )
                         }
@@ -303,7 +306,7 @@ fun DashboardScreen(
                 if (analytics.availableCategories.size > 1) {
                     Spacer(modifier = Modifier.height(StudioSpacing.sm))
                     Text(
-                        text = "Category / Folder",
+                        text = strings.categoryFolderFilterLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textMuted,
                         fontWeight = FontWeight.SemiBold
@@ -314,7 +317,7 @@ fun DashboardScreen(
                             StudioFilterChip(
                                 selected = analytics.filter.selectedCategory == category,
                                 onClick = { viewModel.setAnalyticsCategory(category) },
-                                label = category,
+                                label = if (category == "All") strings.allLabel else strings.noteFolderLabel(category),
                                 selectedTint = colors.violet
                             )
                         }
@@ -380,8 +383,8 @@ fun DashboardScreen(
         // 4. B. 5 Circular Progress Indicators
         item {
             StudioSectionHeader(
-                title = "Goal & Completion Progress",
-                subtitle = "Real-time completion rates across studio workflows",
+                title = strings.goalCompletionTitle,
+                subtitle = strings.goalCompletionSubtitle,
                 icon = Icons.Rounded.CheckCircle,
                 iconTint = colors.success
             )
@@ -399,8 +402,8 @@ fun DashboardScreen(
         // 5. E. Content Creation Activity Trend (Line Chart with 7d/30d/90d)
         item {
             InteractiveLineChartCard(
-                title = "Content Creation Trend",
-                subtitle = "Combined activity across notes, ideas, titles, scripts & projects",
+                title = strings.contentTrendTitle,
+                subtitle = strings.contentTrendSubtitle,
                 points = analytics.contentTrendLine,
                 selectedRange = analytics.filter.dateRange,
                 onRangeChange = { viewModel.setAnalyticsDateRange(it) }
@@ -426,8 +429,8 @@ fun DashboardScreen(
         // 7. C. 4 Donut Charts
         item {
             StudioSectionHeader(
-                title = "Content Breakdown",
-                subtitle = "Tap any segment to inspect & drill into matching records",
+                title = strings.contentBreakdownTitle,
+                subtitle = strings.contentBreakdownSubtitle,
                 icon = Icons.Rounded.VideoLibrary,
                 iconTint = colors.cyan
             )
@@ -435,8 +438,8 @@ fun DashboardScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(StudioSpacing.lg)) {
                 InteractiveDonutChartCard(
-                    title = "Content Distribution by Platform",
-                    subtitle = "Ideas, titles, scripts & projects per platform",
+                    title = strings.chartDistPlatformTitle,
+                    subtitle = strings.chartDistPlatformSubtitle,
                     slices = analytics.platformDistribution,
                     onSliceInspect = { slice ->
                         openFiltered(
@@ -449,8 +452,8 @@ fun DashboardScreen(
                 )
 
                 InteractiveDonutChartCard(
-                    title = "Video Status Distribution",
-                    subtitle = "Published, in-progress & draft video projects",
+                    title = strings.chartVideoStatusTitle,
+                    subtitle = strings.chartVideoStatusSubtitle,
                     slices = analytics.videoStatusDistribution,
                     onSliceInspect = { slice ->
                         openFiltered(
@@ -463,8 +466,8 @@ fun DashboardScreen(
                 )
 
                 InteractiveDonutChartCard(
-                    title = "Notes by Category",
-                    subtitle = "Active creator notes organized by folder",
+                    title = strings.chartNotesCategoryTitle,
+                    subtitle = strings.chartNotesCategorySubtitle,
                     slices = analytics.notesByCategory,
                     onSliceInspect = { slice ->
                         openFiltered(
@@ -477,8 +480,8 @@ fun DashboardScreen(
                 )
 
                 InteractiveDonutChartCard(
-                    title = "Ideas by Priority",
-                    subtitle = "Idea bank prioritized by High, Medium & Low",
+                    title = strings.chartIdeasPriorityTitle,
+                    subtitle = strings.chartIdeasPrioritySubtitle,
                     slices = analytics.ideasByPriority,
                     onSliceInspect = { slice ->
                         openFiltered(
@@ -495,8 +498,8 @@ fun DashboardScreen(
         // 8. D. 4 Bar Charts
         item {
             StudioSectionHeader(
-                title = "Activity & Output Metrics",
-                subtitle = "Tap any bar to view daily, monthly & platform totals",
+                title = strings.activityOutputTitle,
+                subtitle = strings.activityOutputSubtitle,
                 icon = Icons.Rounded.CalendarMonth,
                 iconTint = colors.secondary
             )
@@ -504,24 +507,24 @@ fun DashboardScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(StudioSpacing.lg)) {
                 InteractiveBarChartCard(
-                    title = "Weekly Content Creation Activity",
-                    subtitle = "Items created across the last 7 days",
+                    title = strings.chartWeeklyContentTitle,
+                    subtitle = strings.chartWeeklyContentSubtitle,
                     bars = analytics.weeklyContentActivity,
                     barColor = colors.primary,
                     onBarInspect = { onNavigate("notes") }
                 )
 
                 InteractiveBarChartCard(
-                    title = "Monthly Content Creation Activity",
-                    subtitle = "Items created over the last 6 months",
+                    title = strings.chartMonthlyContentTitle,
+                    subtitle = strings.chartMonthlyContentSubtitle,
                     bars = analytics.monthlyContentActivity,
                     barColor = colors.violet,
                     onBarInspect = { onNavigate("production") }
                 )
 
                 InteractiveBarChartCard(
-                    title = "Weekly Task Completion",
-                    subtitle = "Completed tasks over the last 7 days",
+                    title = strings.chartWeeklyTasksTitle,
+                    subtitle = strings.chartWeeklyTasksSubtitle,
                     bars = analytics.weeklyTaskCompletion,
                     barColor = colors.success,
                     onBarInspect = {
@@ -530,8 +533,8 @@ fun DashboardScreen(
                 )
 
                 InteractiveBarChartCard(
-                    title = "Platform-wise Content Creation",
-                    subtitle = "Total content items created per platform",
+                    title = strings.chartPlatformContentTitle,
+                    subtitle = strings.chartPlatformContentSubtitle,
                     bars = analytics.platformContentCreation,
                     barColor = colors.cyan,
                     onBarInspect = { bar ->
@@ -545,15 +548,19 @@ fun DashboardScreen(
         item {
             val titleUsage = analytics.titleUsageAnalytics
             StudioSectionHeader(
-                title = "Title Bank Usage Analytics",
+                title = strings.titleUsageAnalyticsTitle,
                 subtitle = if (titleUsage.totalPackages == 0) {
-                    "No title packages saved yet"
+                    strings.titleUsageNoPackages
                 } else {
-                    "${titleUsage.fullyUsedCount} used • ${titleUsage.partiallyUsedCount} partial • ${titleUsage.unusedCount} unused"
+                    strings.titleUsageSummaryLine(
+                        used = titleUsage.fullyUsedCount,
+                        partial = titleUsage.partiallyUsedCount,
+                        unused = titleUsage.unusedCount
+                    )
                 },
                 icon = Icons.Rounded.Title,
                 iconTint = colors.success,
-                actionLabel = "Open Bank",
+                actionLabel = strings.openBankAction,
                 onActionClick = { onNavigate("titles") }
             )
             Spacer(modifier = Modifier.height(StudioSpacing.md))
@@ -571,8 +578,8 @@ fun DashboardScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(StudioSpacing.lg)) {
                 InteractiveDonutChartCard(
-                    title = "Used vs Unused Title Packages",
-                    subtitle = "Fully used, partially used & unused packages",
+                    title = strings.chartUsedVsUnusedTitle,
+                    subtitle = strings.chartUsedVsUnusedSubtitle,
                     slices = titleUsage.usageDistributionSlices,
                     onSliceInspect = { slice ->
                         val usageStatus = slice.filterKey?.let { key ->
@@ -588,8 +595,8 @@ fun DashboardScreen(
                 )
 
                 InteractiveBarChartCard(
-                    title = "Individual Content Component Usage",
-                    subtitle = "Titles, descriptions, hashtags & SEO tags marked used",
+                    title = strings.chartComponentUsageTitle,
+                    subtitle = strings.chartComponentUsageSubtitle,
                     bars = titleUsage.componentUsageBars,
                     barColor = colors.success,
                     onBarInspect = { onNavigate("titles") }
@@ -608,11 +615,11 @@ fun DashboardScreen(
         if (onlyPinned.isNotEmpty()) {
             item {
                 StudioSectionHeader(
-                    title = "Pinned Notes (${onlyPinned.size})",
-                    subtitle = "Quick-access creator playbooks",
+                    title = strings.pinnedNotesHeader(onlyPinned.size),
+                    subtitle = strings.pinnedNotesSubtitle,
                     icon = Icons.Rounded.PushPin,
                     iconTint = colors.violet,
-                    actionLabel = "View All",
+                    actionLabel = strings.viewAllAction,
                     onActionClick = { onNavigate("notes") }
                 )
                 Spacer(modifier = Modifier.height(StudioSpacing.sm))
@@ -627,11 +634,11 @@ fun DashboardScreen(
         // 10. Upcoming Content Schedule (Preserved)
         item {
             StudioSectionHeader(
-                title = "Upcoming Content Schedule",
-                subtitle = "Next scheduled video releases",
+                title = strings.upcomingScheduleTitle,
+                subtitle = strings.upcomingScheduleSubtitle,
                 icon = Icons.Rounded.CalendarMonth,
                 iconTint = colors.cyan,
-                actionLabel = "Pipeline",
+                actionLabel = strings.pipelineAction,
                 onActionClick = { onNavigate("production") }
             )
             Spacer(modifier = Modifier.height(StudioSpacing.sm))
@@ -639,9 +646,9 @@ fun DashboardScreen(
             if (scheduledVideos.isEmpty()) {
                 StudioEmptyState(
                     icon = Icons.Rounded.CalendarMonth,
-                    title = "No scheduled videos yet",
-                    subtitle = "Set a publishing date in Production Tracker to build your release calendar.",
-                    actionLabel = "Open Tracker",
+                    title = strings.noScheduledVideosTitle,
+                    subtitle = strings.noScheduledVideosSubtitle,
+                    actionLabel = strings.openTrackerAction,
                     onActionClick = { onNavigate("production") }
                 )
             } else {
@@ -649,7 +656,7 @@ fun DashboardScreen(
                     scheduledVideos.take(4).forEach { video ->
                         ScheduledVideoItem(
                             video = video,
-                            dateStr = video.scheduledDate?.let { dateFormat.format(Date(it)) } ?: "Unscheduled",
+                            dateStr = video.scheduledDate?.let { dateFormat.format(Date(it)) } ?: strings.unscheduledLabel,
                             onClick = { onNavigate("production") }
                         )
                     }
@@ -736,7 +743,7 @@ private fun StudioStatCard(
     StudioCard(
         onClick = onClick,
         contentPadding = PaddingValues(StudioSpacing.md),
-        modifier = modifier.testTag("stat_card_${metric.label}")
+        modifier = modifier.testTag("stat_card_${metric.kind.name}")
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -800,6 +807,7 @@ private fun PinnedNoteMiniCard(
     onClick: () -> Unit
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     StudioCard(
         onClick = onClick,
         contentPadding = PaddingValues(StudioSpacing.md),
@@ -810,10 +818,10 @@ private fun PinnedNoteMiniCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            StudioBadge(text = note.folder, color = colors.primary)
+            StudioBadge(text = strings.noteFolderLabel(note.folder), color = colors.primary)
             Icon(
                 imageVector = Icons.Rounded.PushPin,
-                contentDescription = "Pinned",
+                contentDescription = strings.pinnedContentDesc,
                 tint = colors.violet,
                 modifier = Modifier.size(15.dp)
             )
@@ -845,6 +853,7 @@ private fun ScheduledVideoItem(
     onClick: () -> Unit
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     StudioCard(
         onClick = onClick,
         contentPadding = PaddingValues(StudioSpacing.md)
@@ -872,7 +881,7 @@ private fun ScheduledVideoItem(
             }
             Spacer(modifier = Modifier.width(StudioSpacing.sm))
             StudioBadge(
-                text = "Stage ${video.currentStage}/8",
+                text = strings.stageCounterBadge(video.currentStage),
                 color = if (video.currentStage >= 8) colors.success else colors.primary
             )
         }

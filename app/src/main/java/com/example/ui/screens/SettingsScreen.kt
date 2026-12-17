@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Share
@@ -62,6 +63,7 @@ import com.example.ui.components.StudioFilterChip
 import com.example.ui.components.StudioGradientCard
 import com.example.ui.components.StudioIconBadge
 import com.example.ui.components.studioTextFieldColors
+import com.example.ui.i18n.AppLanguage
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.StudioBorders
 import com.example.ui.theme.StudioRadius
@@ -81,8 +83,10 @@ fun SettingsScreen(
     }
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     val context = LocalContext.current
 
+    val currentLanguage by viewModel.appLanguage.collectAsState()
     val savedWeeklyGoal by viewModel.weeklyGoalTarget.collectAsState()
     val savedMonthlyGoal by viewModel.monthlyGoalTarget.collectAsState()
 
@@ -101,7 +105,7 @@ fun SettingsScreen(
             putExtra(Intent.EXTRA_TEXT, json)
             type = "text/plain"
         }
-        val shareIntent = Intent.createChooser(sendIntent, "Share Creator Studio Backup")
+        val shareIntent = Intent.createChooser(sendIntent, strings.shareBackupChooserTitle)
         context.startActivity(shareIntent)
     }
 
@@ -112,6 +116,54 @@ fun SettingsScreen(
         contentPadding = PaddingValues(StudioSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(StudioSpacing.lg)
     ) {
+        // App Language / ऐप की भाषा Selector Card
+        item {
+            StudioCard {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(StudioSpacing.md)
+                ) {
+                    StudioIconBadge(
+                        icon = Icons.Rounded.Language,
+                        tint = colors.cyan,
+                        size = 38.dp,
+                        iconSize = 20.dp
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = strings.appLanguageTitle,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = strings.appLanguageSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(StudioSpacing.md))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(StudioSpacing.sm)
+                ) {
+                    AppLanguage.entries.forEach { lang ->
+                        StudioFilterChip(
+                            selected = currentLanguage == lang,
+                            onClick = { viewModel.setAppLanguage(lang) },
+                            label = lang.displayName,
+                            selectedTint = colors.primary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("language_chip_${lang.code}")
+                        )
+                    }
+                }
+            }
+        }
+
         // APK Download Instructions Card (Highlighted & Preserved)
         item {
             StudioGradientCard {
@@ -124,7 +176,7 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Download APK to Your Phone",
+                        text = strings.downloadApkTitle,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
@@ -132,7 +184,7 @@ fun SettingsScreen(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "APK file build hone ke baad Google AI Studio ke top bar / settings menu se direct 'Download APK' ya 'Export' option se phone me install kiya ja sakta hai. Ye app 100% offline local Room database ke sath kaam karti hai.",
+                    text = strings.downloadApkDescription,
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.85f)
                 )
@@ -160,12 +212,12 @@ fun SettingsScreen(
                         )
                         Column {
                             Text(
-                                text = "Dark Theme",
+                                text = strings.darkThemeTitle,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.textPrimary
                             )
                             Text(
-                                text = "Navy and Indigo Studio aesthetic",
+                                text = strings.darkThemeSubtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textSecondary
                             )
@@ -173,7 +225,8 @@ fun SettingsScreen(
                     }
                     Switch(
                         checked = isDarkTheme,
-                        onCheckedChange = onToggleDarkTheme
+                        onCheckedChange = onToggleDarkTheme,
+                        modifier = Modifier.testTag("dark_theme_switch")
                     )
                 }
 
@@ -187,7 +240,7 @@ fun SettingsScreen(
                         StudioFilterChip(
                             selected = themeMode == mode,
                             onClick = { onThemeModeChange(mode) },
-                            label = mode.label,
+                            label = strings.themeModeLabel(mode),
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -210,12 +263,12 @@ fun SettingsScreen(
                     )
                     Column {
                         Text(
-                            text = "Dashboard Content Goals",
+                            text = strings.dashboardGoalsTitle,
                             fontWeight = FontWeight.Bold,
                             color = colors.textPrimary
                         )
                         Text(
-                            text = "Set targets for Weekly & Monthly Progress rings",
+                            text = strings.dashboardGoalsSubtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary
                         )
@@ -231,7 +284,7 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = weeklyGoalInput,
                         onValueChange = { weeklyGoalInput = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("Weekly Goal") },
+                        label = { Text(strings.weeklyGoalLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         singleLine = true,
@@ -240,7 +293,7 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = monthlyGoalInput,
                         onValueChange = { monthlyGoalInput = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("Monthly Goal") },
+                        label = { Text(strings.monthlyGoalLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         singleLine = true,
@@ -260,9 +313,9 @@ fun SettingsScreen(
                     border = BorderStroke(StudioBorders.hairline, colors.border),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 46.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("Save Content Goals", fontWeight = FontWeight.SemiBold)
+                    Text(strings.saveContentGoalsBtn, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -281,7 +334,7 @@ fun SettingsScreen(
                         iconSize = 20.dp
                     )
                     Text(
-                        text = "Gemini AI Configuration",
+                        text = strings.geminiConfigTitle,
                         fontWeight = FontWeight.Bold,
                         color = colors.textPrimary
                     )
@@ -290,7 +343,7 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(StudioSpacing.sm))
 
                 Text(
-                    text = "Enter your Google Gemini API Key below to unlock live cloud AI suggestions for video titles, hooks, and scripts. (Or leave blank to use built-in smart formulas).",
+                    text = strings.geminiConfigDescription,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary
                 )
@@ -300,7 +353,7 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = geminiApiKey,
                     onValueChange = { geminiApiKey = it },
-                    label = { Text("Gemini API Key") },
+                    label = { Text(strings.geminiApiKeyLabel) },
                     placeholder = { Text("AIzaSy...") },
                     colors = studioTextFieldColors(),
                     shape = RoundedCornerShape(StudioRadius.md),
@@ -313,14 +366,14 @@ fun SettingsScreen(
                 Button(
                     onClick = {
                         viewModel.geminiService.saveApiKey(geminiApiKey)
-                        Toast.makeText(context, "API Key saved securely!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, strings.apiKeySavedToast, Toast.LENGTH_SHORT).show()
                     },
                     shape = RoundedCornerShape(StudioRadius.sm),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("Save AI Configuration", fontWeight = FontWeight.SemiBold)
+                    Text(strings.saveAiConfigBtn, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -339,7 +392,7 @@ fun SettingsScreen(
                         iconSize = 20.dp
                     )
                     Text(
-                        text = "Backup & Data Management",
+                        text = strings.backupManagementTitle,
                         fontWeight = FontWeight.Bold,
                         color = colors.textPrimary
                     )
@@ -348,7 +401,7 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(StudioSpacing.sm))
 
                 Text(
-                    text = "Export your full studio data as JSON, import previous backups, or manage stored data.",
+                    text = strings.backupManagementDescription,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary
                 )
@@ -374,7 +427,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Export JSON", fontSize = 12.sp)
+                        Text(strings.exportJsonBtn, fontSize = 12.sp)
                     }
 
                     OutlinedButton(
@@ -390,7 +443,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Import JSON", fontSize = 12.sp)
+                        Text(strings.importJsonBtn, fontSize = 12.sp)
                     }
                 }
 
@@ -406,7 +459,7 @@ fun SettingsScreen(
                 ) {
                     Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Clear All Data", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(strings.clearAllDataBtn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -425,30 +478,30 @@ fun SettingsScreen(
                         iconSize = 20.dp
                     )
                     Text(
-                        text = "App Information",
+                        text = strings.appInfoTitle,
                         fontWeight = FontWeight.Bold,
                         color = colors.textPrimary
                     )
                 }
                 Spacer(modifier = Modifier.height(StudioSpacing.sm))
                 Text(
-                    text = "Creator Notes Studio v1.0",
+                    text = strings.appVersionLine,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.textPrimary
                 )
                 Text(
-                    text = "Tagline: Your Personal Content Creation Workspace",
+                    text = strings.appTagline,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary
                 )
                 Text(
-                    text = "Architecture: Local-First Jetpack Compose + SQLite Room Database",
+                    text = strings.appArchLine,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary
                 )
                 Text(
-                    text = "Offline Capability: 100% Functional without internet connection",
+                    text = strings.appOfflineLine,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary
                 )
@@ -460,11 +513,11 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showExportDialog = false },
             containerColor = colors.surfaceElevated,
-            title = { Text("Exported Studio Backup", fontWeight = FontWeight.Bold) },
+            title = { Text(strings.exportedBackupTitle, fontWeight = FontWeight.Bold) },
             text = {
                 Column {
                     Text(
-                        text = "Your notes, scripts, ideas, titles, projects, tasks, research, thumbnails, and resources are serialized into JSON:",
+                        text = strings.exportedBackupSubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary
                     )
@@ -486,14 +539,14 @@ fun SettingsScreen(
                 Button(
                     onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("Backup JSON", exportedJsonText))
-                        Toast.makeText(context, "JSON copied to clipboard!", Toast.LENGTH_SHORT).show()
+                        clipboard.setPrimaryClip(ClipData.newPlainText(strings.exportedBackupTitle, exportedJsonText))
+                        Toast.makeText(context, strings.backupJsonCopiedToast, Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
                     Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Copy")
+                    Text(strings.copy)
                 }
             },
             dismissButton = {
@@ -503,7 +556,7 @@ fun SettingsScreen(
                 ) {
                     Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Share")
+                    Text(strings.share)
                 }
             }
         )
@@ -513,11 +566,11 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showImportDialog = false },
             containerColor = colors.surfaceElevated,
-            title = { Text("Import JSON Backup", fontWeight = FontWeight.Bold) },
+            title = { Text(strings.importBackupTitle, fontWeight = FontWeight.Bold) },
             text = {
                 Column {
                     Text(
-                        text = "Paste your exported JSON backup text below to restore your data:",
+                        text = strings.importBackupSubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary
                     )
@@ -525,7 +578,7 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = importJsonInput,
                         onValueChange = { importJsonInput = it },
-                        placeholder = { Text("Paste JSON here...") },
+                        placeholder = { Text(strings.importJsonPlaceholder) },
                         textStyle = TextStyle(fontFamily = JetBrainsMonoFamily, fontSize = 11.sp),
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
@@ -548,7 +601,7 @@ fun SettingsScreen(
                     enabled = importJsonInput.isNotBlank(),
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("Restore")
+                    Text(strings.restoreBtn)
                 }
             },
             dismissButton = {
@@ -556,7 +609,7 @@ fun SettingsScreen(
                     onClick = { showImportDialog = false },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -566,20 +619,20 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showClearConfirmDialog = false },
             containerColor = colors.surfaceElevated,
-            title = { Text("Clear All Studio Data?", fontWeight = FontWeight.Bold) },
-            text = { Text("This will permanently delete all local notes, ideas, scripts, and video projects. Are you sure?") },
+            title = { Text(strings.clearAllDialogTitle, fontWeight = FontWeight.Bold) },
+            text = { Text(strings.clearAllDialogMessage) },
             confirmButton = {
                 Button(
                     onClick = {
                         viewModel.clearAllData {
-                            Toast.makeText(context, "All data cleared.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, strings.allDataClearedToast, Toast.LENGTH_SHORT).show()
                             showClearConfirmDialog = false
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = colors.error),
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("Yes, Delete All")
+                    Text(strings.yesDeleteAllBtn)
                 }
             },
             dismissButton = {
@@ -587,7 +640,7 @@ fun SettingsScreen(
                     onClick = { showClearConfirmDialog = false },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )

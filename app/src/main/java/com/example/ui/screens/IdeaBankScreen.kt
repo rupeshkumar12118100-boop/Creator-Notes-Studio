@@ -68,6 +68,7 @@ fun IdeaBankScreen(
     onDismissAddDialog: () -> Unit = {}
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     val context = LocalContext.current
     val allIdeas by viewModel.allIdeas.collectAsState()
     val pendingFilter by viewModel.pendingFilterRequest.collectAsState()
@@ -112,7 +113,7 @@ fun IdeaBankScreen(
         StudioSearchField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = "Search video concepts and ideas...",
+            placeholder = strings.ideasSearchPlaceholder,
             modifier = Modifier.padding(horizontal = StudioSpacing.lg, vertical = StudioSpacing.sm)
         )
 
@@ -130,7 +131,7 @@ fun IdeaBankScreen(
                 StudioFilterChip(
                     selected = selectedPriority == p,
                     onClick = { selectedPriority = p },
-                    label = "$p Priority",
+                    label = if (p == "All") strings.allLabel else strings.priorityChipLabel(p),
                     selectedTint = chipColor
                 )
             }
@@ -139,9 +140,9 @@ fun IdeaBankScreen(
         if (filteredList.isEmpty()) {
             StudioEmptyState(
                 icon = Icons.Rounded.Lightbulb,
-                title = "No ideas saved yet",
-                subtitle = "Record inspiration before it fades! Capture angles, target audiences, and convert ideas directly into video projects.",
-                actionLabel = "Capture Idea",
+                title = strings.noIdeasTitle,
+                subtitle = strings.ideasEmptySubtitle,
+                actionLabel = strings.captureIdeaAction,
                 onActionClick = { isAdding = true }
             )
         } else {
@@ -159,7 +160,7 @@ fun IdeaBankScreen(
                             viewModel.convertIdeaToProject(idea) {
                                 Toast.makeText(
                                     context,
-                                    "Idea converted to Video Production Pipeline!",
+                                    strings.ideaConvertedToast,
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -192,8 +193,8 @@ fun IdeaBankScreen(
         AlertDialog(
             onDismissRequest = { ideaToDelete = null },
             containerColor = colors.surfaceElevated,
-            title = { Text("Delete Idea", fontWeight = FontWeight.Bold) },
-            text = { Text("Are you sure you want to delete '${idea.title}'?") },
+            title = { Text(strings.deleteIdeaTitle, fontWeight = FontWeight.Bold) },
+            text = { Text(strings.deleteConfirmMessage(idea.title)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -202,12 +203,12 @@ fun IdeaBankScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = colors.error)
                 ) {
-                    Text("Delete")
+                    Text(strings.delete)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { ideaToDelete = null }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -222,6 +223,7 @@ private fun IdeaCardItem(
     onConvertToProject: () -> Unit
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     val priorityColor = when {
         idea.priority.equals("High", true) -> colors.error
         idea.priority.equals("Medium", true) -> colors.cyan
@@ -241,10 +243,10 @@ private fun IdeaCardItem(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                StudioBadge(text = "${idea.priority} Priority", color = priorityColor)
+                StudioBadge(text = strings.priorityChipLabel(idea.priority), color = priorityColor)
                 StudioBadge(text = idea.platform, color = colors.primary)
                 if (idea.status == "Converted") {
-                    StudioBadge(text = "Converted", color = colors.success)
+                    StudioBadge(text = strings.statusBadgeLabel("Converted"), color = colors.success)
                 }
             }
 
@@ -252,7 +254,7 @@ private fun IdeaCardItem(
                 IconButton(onClick = onEdit) {
                     Icon(
                         imageVector = Icons.Rounded.Edit,
-                        contentDescription = "Edit",
+                        contentDescription = strings.edit,
                         tint = colors.textSecondary,
                         modifier = Modifier.size(18.dp)
                     )
@@ -260,7 +262,7 @@ private fun IdeaCardItem(
                 IconButton(onClick = onDelete) {
                     Icon(
                         imageVector = Icons.Rounded.Delete,
-                        contentDescription = "Delete",
+                        contentDescription = strings.delete,
                         tint = colors.error,
                         modifier = Modifier.size(18.dp)
                     )
@@ -299,7 +301,7 @@ private fun IdeaCardItem(
                     modifier = Modifier.size(15.dp)
                 )
                 Text(
-                    text = "Audience: ${idea.targetAudience}",
+                    text = strings.ideaAudienceLine(idea.targetAudience),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.primary
                 )
@@ -319,7 +321,7 @@ private fun IdeaCardItem(
                     modifier = Modifier.size(15.dp)
                 )
                 Text(
-                    text = "Value: ${idea.potentialValue}",
+                    text = strings.ideaValueLine(idea.potentialValue),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.cyan
                 )
@@ -337,7 +339,7 @@ private fun IdeaCardItem(
             ) {
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Convert to Video Project", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(strings.convertToVideoProjectAction, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -350,6 +352,7 @@ private fun IdeaEditDialog(
     onSave: (IdeaEntity) -> Unit
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     var title by remember { mutableStateOf(idea?.title ?: "") }
     var description by remember { mutableStateOf(idea?.description ?: "") }
     var platform by remember { mutableStateOf(idea?.platform ?: "YouTube") }
@@ -364,7 +367,7 @@ private fun IdeaEditDialog(
         containerColor = colors.surfaceElevated,
         title = {
             Text(
-                text = if (idea == null) "Capture Video Idea" else "Edit Idea",
+                text = if (idea == null) strings.captureVideoIdeaTitle else strings.editIdeaTitle,
                 fontWeight = FontWeight.Bold
             )
         },
@@ -377,7 +380,7 @@ private fun IdeaEditDialog(
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text("Idea Title / Concept") },
+                        label = { Text(strings.ideaTitleInputLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth()
@@ -387,7 +390,7 @@ private fun IdeaEditDialog(
                     OutlinedTextField(
                         value = description,
                         onValueChange = { description = it },
-                        label = { Text("Core Description / Angle") },
+                        label = { Text(strings.ideaDescInputLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier
@@ -397,7 +400,7 @@ private fun IdeaEditDialog(
                 }
                 item {
                     Text(
-                        text = "Priority",
+                        text = strings.priorityLabel,
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.textSecondary
                     )
@@ -407,7 +410,7 @@ private fun IdeaEditDialog(
                             StudioFilterChip(
                                 selected = priority.equals(level, ignoreCase = true),
                                 onClick = { priority = level },
-                                label = level,
+                                label = strings.priorityLabel(level),
                                 selectedTint = when (level) {
                                     "High" -> colors.error
                                     "Medium" -> colors.cyan
@@ -425,7 +428,7 @@ private fun IdeaEditDialog(
                         OutlinedTextField(
                             value = platform,
                             onValueChange = { platform = it },
-                            label = { Text("Platform") },
+                            label = { Text(strings.platformLabel) },
                             colors = studioTextFieldColors(),
                             shape = RoundedCornerShape(StudioRadius.md),
                             modifier = Modifier.weight(1f)
@@ -433,7 +436,7 @@ private fun IdeaEditDialog(
                         OutlinedTextField(
                             value = category,
                             onValueChange = { category = it },
-                            label = { Text("Category") },
+                            label = { Text(strings.categoryLabel) },
                             colors = studioTextFieldColors(),
                             shape = RoundedCornerShape(StudioRadius.md),
                             modifier = Modifier.weight(1f)
@@ -444,7 +447,7 @@ private fun IdeaEditDialog(
                     OutlinedTextField(
                         value = targetAudience,
                         onValueChange = { targetAudience = it },
-                        label = { Text("Target Audience") },
+                        label = { Text(strings.targetAudienceLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth()
@@ -454,7 +457,7 @@ private fun IdeaEditDialog(
                     OutlinedTextField(
                         value = potentialValue,
                         onValueChange = { potentialValue = it },
-                        label = { Text("Potential Viral / Business Value") },
+                        label = { Text(strings.potentialValueLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth()
@@ -464,7 +467,7 @@ private fun IdeaEditDialog(
                     OutlinedTextField(
                         value = researchNotes,
                         onValueChange = { researchNotes = it },
-                        label = { Text("Research Notes & Reference Links") },
+                        label = { Text(strings.ideaResearchNotesLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth()
@@ -503,7 +506,7 @@ private fun IdeaEditDialog(
                 shape = RoundedCornerShape(StudioRadius.sm),
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             ) {
-                Text("Save")
+                Text(strings.save)
             }
         },
         dismissButton = {
@@ -511,7 +514,7 @@ private fun IdeaEditDialog(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             ) {
-                Text("Cancel")
+                Text(strings.cancel)
             }
         }
     )

@@ -59,6 +59,7 @@ import com.example.ui.components.StudioEmptyState
 import com.example.ui.components.StudioFilterChip
 import com.example.ui.components.StudioSearchField
 import com.example.ui.components.studioTextFieldColors
+import com.example.ui.i18n.AppLanguage
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.StudioBorders
 import com.example.ui.theme.StudioRadius
@@ -73,6 +74,7 @@ fun ScriptWriterScreen(
     onDismissAddDialog: () -> Unit = {}
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     val context = LocalContext.current
     val allScripts by viewModel.allScripts.collectAsState()
 
@@ -125,7 +127,7 @@ fun ScriptWriterScreen(
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val clip = ClipData.newPlainText("Full Script", full)
         clipboard.setPrimaryClip(clip)
-        Toast.makeText(context, "Full video script copied!", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, strings.fullScriptCopiedToast, Toast.LENGTH_SHORT).show()
     }
 
     Column(
@@ -136,16 +138,16 @@ fun ScriptWriterScreen(
         StudioSearchField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = "Search scripts by title, hook, or text...",
+            placeholder = strings.scriptsSearchPlaceholder,
             modifier = Modifier.padding(horizontal = StudioSpacing.lg, vertical = StudioSpacing.sm)
         )
 
         if (filteredList.isEmpty()) {
             StudioEmptyState(
                 icon = Icons.Rounded.EditNote,
-                title = "No scripts written yet",
-                subtitle = "Craft high-retention hooks, structured chapters, and calls-to-action.",
-                actionLabel = "Write Script",
+                title = strings.noScriptsTitle,
+                subtitle = strings.scriptsEmptySubtitle,
+                actionLabel = strings.writeScriptAction,
                 onActionClick = { isAdding = true }
             )
         } else {
@@ -170,7 +172,7 @@ fun ScriptWriterScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 StudioBadge(text = script.platform, color = colors.primary)
                                 StudioBadge(
-                                    text = script.status,
+                                    text = strings.statusBadgeLabel(script.status),
                                     color = if (script.status.equals("Completed", true)) colors.success else colors.warning
                                 )
                             }
@@ -179,7 +181,7 @@ fun ScriptWriterScreen(
                                 IconButton(onClick = { scriptToEdit = script }) {
                                     Icon(
                                         imageVector = Icons.Rounded.Edit,
-                                        contentDescription = "Edit",
+                                        contentDescription = strings.edit,
                                         tint = colors.textSecondary,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -187,7 +189,7 @@ fun ScriptWriterScreen(
                                 IconButton(onClick = { scriptToDelete = script }) {
                                     Icon(
                                         imageVector = Icons.Rounded.Delete,
-                                        contentDescription = "Delete",
+                                        contentDescription = strings.delete,
                                         tint = colors.error,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -217,7 +219,7 @@ fun ScriptWriterScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = "Hook: \"${script.hook}\"",
+                                    text = strings.scriptHookLine(script.hook),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.cyan,
                                     fontWeight = FontWeight.Medium,
@@ -235,7 +237,7 @@ fun ScriptWriterScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "$totalWords words • $totalChars chars",
+                                text = strings.wordsCharsCount(totalWords, totalChars),
                                 fontFamily = JetBrainsMonoFamily,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.textSecondary
@@ -271,7 +273,7 @@ fun ScriptWriterScreen(
                         ) {
                             Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Copy Full Script", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(strings.copyFullScriptBtn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -301,8 +303,8 @@ fun ScriptWriterScreen(
         AlertDialog(
             onDismissRequest = { scriptToDelete = null },
             containerColor = colors.surfaceElevated,
-            title = { Text("Delete Script", fontWeight = FontWeight.Bold) },
-            text = { Text("Are you sure you want to delete script '${script.videoTitle}'?") },
+            title = { Text(strings.deleteScriptTitle, fontWeight = FontWeight.Bold) },
+            text = { Text(strings.deleteScriptConfirmMessage(script.videoTitle)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -311,12 +313,12 @@ fun ScriptWriterScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = colors.error)
                 ) {
-                    Text("Delete")
+                    Text(strings.delete)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { scriptToDelete = null }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -340,6 +342,7 @@ private fun ScriptEditDialog(
     onSave: (ScriptEntity) -> Unit
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     var title by remember { mutableStateOf(script?.videoTitle ?: "") }
     var hook by remember { mutableStateOf(script?.hook ?: "") }
     var intro by remember { mutableStateOf(script?.introduction ?: "") }
@@ -350,7 +353,9 @@ private fun ScriptEditDialog(
     var thumbnailText by remember { mutableStateOf(script?.thumbnailText ?: "") }
     var targetDuration by remember { mutableStateOf(script?.targetDuration ?: "10 mins") }
     var platform by remember { mutableStateOf(script?.platform ?: "YouTube") }
-    var language by remember { mutableStateOf(script?.language ?: "English") }
+    var language by remember {
+        mutableStateOf(script?.language ?: if (strings.language == AppLanguage.HINDI) "हिंदी" else "English")
+    }
     var status by remember { mutableStateOf(script?.status ?: "Draft") }
 
     val liveWords = remember(hook, intro, mainContent, importantPoints, conclusion, cta) {
@@ -367,8 +372,8 @@ private fun ScriptEditDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(if (script == null) "New Script" else "Edit Script", fontWeight = FontWeight.Bold)
-                StudioBadge(text = "$liveWords words", color = colors.primary)
+                Text(if (script == null) strings.newScriptTitle else strings.editScriptTitle, fontWeight = FontWeight.Bold)
+                StudioBadge(text = strings.wordsCount(liveWords), color = colors.primary)
             }
         },
         text = {
@@ -380,7 +385,7 @@ private fun ScriptEditDialog(
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text("Video Title") },
+                        label = { Text(strings.videoTitleLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth()
@@ -394,7 +399,7 @@ private fun ScriptEditDialog(
                         OutlinedTextField(
                             value = platform,
                             onValueChange = { platform = it },
-                            label = { Text("Platform") },
+                            label = { Text(strings.platformLabel) },
                             colors = studioTextFieldColors(),
                             shape = RoundedCornerShape(StudioRadius.md),
                             modifier = Modifier.weight(1f)
@@ -402,7 +407,7 @@ private fun ScriptEditDialog(
                         OutlinedTextField(
                             value = language,
                             onValueChange = { language = it },
-                            label = { Text("Language") },
+                            label = { Text(strings.languageLabel) },
                             colors = studioTextFieldColors(),
                             shape = RoundedCornerShape(StudioRadius.md),
                             modifier = Modifier.weight(1f)
@@ -413,7 +418,7 @@ private fun ScriptEditDialog(
                     OutlinedTextField(
                         value = hook,
                         onValueChange = { hook = it },
-                        label = { Text("The Hook (0:00 - 0:15)") },
+                        label = { Text(strings.hookInputLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier
@@ -425,7 +430,7 @@ private fun ScriptEditDialog(
                     OutlinedTextField(
                         value = intro,
                         onValueChange = { intro = it },
-                        label = { Text("Introduction & Value Promise") },
+                        label = { Text(strings.introInputLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier
@@ -437,7 +442,7 @@ private fun ScriptEditDialog(
                     OutlinedTextField(
                         value = mainContent,
                         onValueChange = { mainContent = it },
-                        label = { Text("Main Content / Chapters") },
+                        label = { Text(strings.mainContentInputLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier
@@ -449,7 +454,7 @@ private fun ScriptEditDialog(
                     OutlinedTextField(
                         value = importantPoints,
                         onValueChange = { importantPoints = it },
-                        label = { Text("Important Points & B-Roll Cues") },
+                        label = { Text(strings.importantPointsInputLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth()
@@ -459,7 +464,7 @@ private fun ScriptEditDialog(
                     OutlinedTextField(
                         value = conclusion,
                         onValueChange = { conclusion = it },
-                        label = { Text("Conclusion & Recap") },
+                        label = { Text(strings.conclusionInputLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth()
@@ -469,7 +474,7 @@ private fun ScriptEditDialog(
                     OutlinedTextField(
                         value = cta,
                         onValueChange = { cta = it },
-                        label = { Text("Call To Action (Subscribe/Download)") },
+                        label = { Text(strings.ctaInputLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth()
@@ -479,7 +484,7 @@ private fun ScriptEditDialog(
                     OutlinedTextField(
                         value = thumbnailText,
                         onValueChange = { thumbnailText = it },
-                        label = { Text("Thumbnail Text Idea") },
+                        label = { Text(strings.thumbnailTextIdeaLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth()
@@ -493,14 +498,14 @@ private fun ScriptEditDialog(
                         OutlinedTextField(
                             value = targetDuration,
                             onValueChange = { targetDuration = it },
-                            label = { Text("Target Duration") },
+                            label = { Text(strings.targetDurationLabel) },
                             colors = studioTextFieldColors(),
                             shape = RoundedCornerShape(StudioRadius.md),
                             modifier = Modifier.weight(1f)
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Status",
+                                text = strings.statusLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.textSecondary
                             )
@@ -510,7 +515,7 @@ private fun ScriptEditDialog(
                                     StudioFilterChip(
                                         selected = status.equals(s, true),
                                         onClick = { status = s },
-                                        label = s,
+                                        label = strings.statusBadgeLabel(s),
                                         selectedTint = if (s == "Completed") colors.success else colors.warning
                                     )
                                 }
@@ -559,7 +564,7 @@ private fun ScriptEditDialog(
                 shape = RoundedCornerShape(StudioRadius.sm),
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             ) {
-                Text("Save Script")
+                Text(strings.saveScriptBtn)
             }
         },
         dismissButton = {
@@ -567,7 +572,7 @@ private fun ScriptEditDialog(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             ) {
-                Text("Cancel")
+                Text(strings.cancel)
             }
         }
     )

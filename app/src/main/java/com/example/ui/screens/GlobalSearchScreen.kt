@@ -37,6 +37,7 @@ fun GlobalSearchScreen(
     onNavigate: (String) -> Unit
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     val query by viewModel.searchQuery.collectAsState()
     val results by viewModel.searchResults.collectAsState()
 
@@ -48,21 +49,21 @@ fun GlobalSearchScreen(
         StudioSearchField(
             value = query,
             onValueChange = { viewModel.setSearchQuery(it) },
-            placeholder = "Search everything across Creator Studio...",
+            placeholder = strings.globalSearchPlaceholder,
             modifier = Modifier.padding(StudioSpacing.lg)
         )
 
         if (query.isBlank()) {
             StudioEmptyState(
                 icon = Icons.Rounded.Search,
-                title = "Global Studio Search",
-                subtitle = "Type any keyword to search notes, video ideas, titles, scripts, projects, research, thumbnails, and tasks."
+                title = strings.globalSearchEmptyTitle,
+                subtitle = strings.globalSearchEmptySubtitle
             )
         } else if (results.totalCount == 0) {
             StudioEmptyState(
                 icon = Icons.Rounded.SearchOff,
-                title = "No results found",
-                subtitle = "No matching records were found for '$query'."
+                title = strings.noResultsFoundTitle,
+                subtitle = strings.globalSearchNoResultsSubtitle(query)
             )
         } else {
             LazyColumn(
@@ -72,7 +73,7 @@ fun GlobalSearchScreen(
             ) {
                 item(key = "header_count") {
                     Text(
-                        text = "Found ${results.totalCount} matching items",
+                        text = strings.globalSearchFoundHeader(results.totalCount),
                         style = MaterialTheme.typography.labelLarge,
                         color = colors.primary,
                         fontWeight = FontWeight.Bold,
@@ -82,7 +83,7 @@ fun GlobalSearchScreen(
 
                 items(results.notes, key = { "note_${it.id}" }) { note ->
                     SearchItemCard(
-                        category = "Note: ${note.folder}",
+                        category = strings.searchCategoryNote(note.folder),
                         title = note.title,
                         subtitle = note.content,
                         badgeColor = colors.primary,
@@ -92,7 +93,7 @@ fun GlobalSearchScreen(
 
                 items(results.ideas, key = { "idea_${it.id}" }) { idea ->
                     SearchItemCard(
-                        category = "Idea Bank",
+                        category = strings.searchCategoryIdea,
                         title = idea.title,
                         subtitle = idea.description,
                         badgeColor = colors.secondary,
@@ -102,7 +103,7 @@ fun GlobalSearchScreen(
 
                 items(results.titles, key = { "title_${it.id}" }) { titleItem ->
                     SearchItemCard(
-                        category = "Title Bank",
+                        category = strings.searchCategoryTitle,
                         title = titleItem.videoTitle,
                         subtitle = titleItem.description,
                         badgeColor = colors.cyan,
@@ -112,7 +113,7 @@ fun GlobalSearchScreen(
 
                 items(results.scripts, key = { "script_${it.id}" }) { script ->
                     SearchItemCard(
-                        category = "Script",
+                        category = strings.searchCategoryScript,
                         title = script.videoTitle,
                         subtitle = script.hook,
                         badgeColor = colors.violet,
@@ -122,7 +123,7 @@ fun GlobalSearchScreen(
 
                 items(results.projects, key = { "project_${it.id}" }) { project ->
                     SearchItemCard(
-                        category = "Video Project • Stage ${project.currentStage}/8",
+                        category = strings.searchCategoryProject(project.currentStage),
                         title = project.title,
                         subtitle = "${project.platform} • ${project.notes}",
                         badgeColor = colors.success,
@@ -132,7 +133,7 @@ fun GlobalSearchScreen(
 
                 items(results.research, key = { "research_${it.id}" }) { item ->
                     SearchItemCard(
-                        category = "Research • ${item.creatorName}",
+                        category = strings.searchCategoryResearch(item.creatorName),
                         title = item.videoTitle,
                         subtitle = item.whatILearned,
                         badgeColor = colors.info,
@@ -142,7 +143,7 @@ fun GlobalSearchScreen(
 
                 items(results.thumbnails, key = { "thumb_${it.id}" }) { thumb ->
                     SearchItemCard(
-                        category = "Thumbnail Plan",
+                        category = strings.searchCategoryThumbnail,
                         title = thumb.videoTitle,
                         subtitle = thumb.thumbnailText,
                         badgeColor = colors.warning,
@@ -152,7 +153,7 @@ fun GlobalSearchScreen(
 
                 items(results.tasks, key = { "task_${it.id}" }) { task ->
                     SearchItemCard(
-                        category = "Task • ${task.category}",
+                        category = strings.searchCategoryTask(task.category),
                         title = task.title,
                         subtitle = task.description,
                         badgeColor = if (task.isCompleted) colors.success else colors.error,

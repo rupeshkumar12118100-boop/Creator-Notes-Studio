@@ -71,8 +71,8 @@ interface CreatorDao {
     @Query("UPDATE title_bank SET platform = :newPlatform, updatedAt = :updatedAt WHERE LOWER(platform) = LOWER(:oldPlatform)")
     suspend fun reassignTitlePlatform(oldPlatform: String, newPlatform: String, updatedAt: Long)
 
-    // Custom Platforms
-    @Query("SELECT * FROM custom_platforms ORDER BY LOWER(name) ASC")
+    // Custom Platforms (preserve user-added order)
+    @Query("SELECT * FROM custom_platforms ORDER BY createdAt ASC, id ASC")
     fun getAllCustomPlatforms(): Flow<List<CustomPlatformEntity>>
 
     @Query("SELECT * FROM custom_platforms WHERE LOWER(name) = LOWER(:name) LIMIT 1")

@@ -71,6 +71,7 @@ fun ResearchAndThumbScreen(
     onDismissAddDialog: () -> Unit = {}
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     val researchList by viewModel.allResearch.collectAsState()
     val thumbList by viewModel.allThumbnails.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Research, 1: Thumbnails
@@ -109,7 +110,7 @@ fun ResearchAndThumbScreen(
                 onClick = { selectedTab = 0 },
                 text = {
                     Text(
-                        text = "Competitor Research (${researchList.size})",
+                        text = strings.tabResearchCount(researchList.size),
                         fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Medium
                     )
                 }
@@ -119,7 +120,7 @@ fun ResearchAndThumbScreen(
                 onClick = { selectedTab = 1 },
                 text = {
                     Text(
-                        text = "Thumbnails (${thumbList.size})",
+                        text = strings.tabThumbnailsCount(thumbList.size),
                         fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Medium
                     )
                 }
@@ -130,9 +131,9 @@ fun ResearchAndThumbScreen(
             if (researchList.isEmpty()) {
                 StudioEmptyState(
                     icon = Icons.Rounded.Psychology,
-                    title = "No competitor research records",
-                    subtitle = "Analyze top creators in your niche to capture pacing insights and content opportunities.",
-                    actionLabel = "Add Research",
+                    title = strings.noResearchTitle,
+                    subtitle = strings.researchEmptySubtitle,
+                    actionLabel = strings.addResearchAction,
                     onActionClick = { isAddingResearch = true }
                 )
             } else {
@@ -153,7 +154,7 @@ fun ResearchAndThumbScreen(
                                     IconButton(onClick = { researchToEdit = item }) {
                                         Icon(
                                             imageVector = Icons.Rounded.Edit,
-                                            contentDescription = "Edit",
+                                            contentDescription = strings.edit,
                                             tint = colors.textSecondary,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -161,7 +162,7 @@ fun ResearchAndThumbScreen(
                                     IconButton(onClick = { itemToDeleteResearch = item }) {
                                         Icon(
                                             imageVector = Icons.Rounded.Delete,
-                                            contentDescription = "Delete",
+                                            contentDescription = strings.delete,
                                             tint = colors.error,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -190,7 +191,7 @@ fun ResearchAndThumbScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = "What I Learned: ${item.whatILearned}",
+                                        text = "${strings.whatILearnedLabel}: ${item.whatILearned}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.textSecondary
                                     )
@@ -210,7 +211,7 @@ fun ResearchAndThumbScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = "Strengths: ${item.strongPoints}",
+                                        text = "${strings.strengthsPrefix} ${item.strongPoints}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.success
                                     )
@@ -230,7 +231,7 @@ fun ResearchAndThumbScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = "Opportunity: ${item.opportunities}",
+                                        text = "${strings.opportunityPrefix} ${item.opportunities}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.cyan,
                                         fontWeight = FontWeight.SemiBold
@@ -245,9 +246,9 @@ fun ResearchAndThumbScreen(
             if (thumbList.isEmpty()) {
                 StudioEmptyState(
                     icon = Icons.Rounded.Image,
-                    title = "No thumbnail concepts saved",
-                    subtitle = "Plan high-CTR thumbnail texts, color combinations, and visual hooks.",
-                    actionLabel = "New Thumbnail Plan",
+                    title = strings.noThumbsTitle,
+                    subtitle = strings.thumbsEmptySubtitle,
+                    actionLabel = strings.newThumbPlanAction,
                     onActionClick = { isAddingThumb = true }
                 )
             } else {
@@ -264,14 +265,14 @@ fun ResearchAndThumbScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 StudioBadge(
-                                    text = item.designStatus,
+                                    text = strings.statusBadgeLabel(item.designStatus),
                                     color = if (item.designStatus.equals("Ready", true)) colors.success else colors.violet
                                 )
                                 Row {
                                     IconButton(onClick = { thumbToEdit = item }) {
                                         Icon(
                                             imageVector = Icons.Rounded.Edit,
-                                            contentDescription = "Edit",
+                                            contentDescription = strings.edit,
                                             tint = colors.textSecondary,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -279,7 +280,7 @@ fun ResearchAndThumbScreen(
                                     IconButton(onClick = { itemToDeleteThumb = item }) {
                                         Icon(
                                             imageVector = Icons.Rounded.Delete,
-                                            contentDescription = "Delete",
+                                            contentDescription = strings.delete,
                                             tint = colors.error,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -305,7 +306,7 @@ fun ResearchAndThumbScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "THUMBNAIL TEXT: \"${item.thumbnailText}\"",
+                                    text = "${strings.thumbnailTextPrefix} \"${item.thumbnailText}\"",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = colors.error,
@@ -316,7 +317,7 @@ fun ResearchAndThumbScreen(
                             if (item.designConcept.isNotBlank()) {
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = "Concept: ${item.designConcept}",
+                                    text = "${strings.conceptPrefix} ${item.designConcept}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.textSecondary
                                 )
@@ -335,7 +336,7 @@ fun ResearchAndThumbScreen(
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Text(
-                                        text = "Colors: ${item.colorCombination}",
+                                        text = "${strings.colorsPrefix} ${item.colorCombination}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.cyan
                                     )
@@ -387,8 +388,8 @@ fun ResearchAndThumbScreen(
         AlertDialog(
             onDismissRequest = { itemToDeleteResearch = null },
             containerColor = colors.surfaceElevated,
-            title = { Text("Delete Research", fontWeight = FontWeight.Bold) },
-            text = { Text("Delete research entry for '${item.videoTitle}'?") },
+            title = { Text(strings.deleteResearchTitle, fontWeight = FontWeight.Bold) },
+            text = { Text(strings.deleteResearchConfirmMessage(item.videoTitle)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -397,11 +398,11 @@ fun ResearchAndThumbScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = colors.error)
                 ) {
-                    Text("Delete")
+                    Text(strings.delete)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { itemToDeleteResearch = null }) { Text("Cancel") }
+                TextButton(onClick = { itemToDeleteResearch = null }) { Text(strings.cancel) }
             }
         )
     }
@@ -410,8 +411,8 @@ fun ResearchAndThumbScreen(
         AlertDialog(
             onDismissRequest = { itemToDeleteThumb = null },
             containerColor = colors.surfaceElevated,
-            title = { Text("Delete Thumbnail Plan", fontWeight = FontWeight.Bold) },
-            text = { Text("Delete thumbnail plan for '${item.videoTitle}'?") },
+            title = { Text(strings.deleteThumbnailTitle, fontWeight = FontWeight.Bold) },
+            text = { Text(strings.deleteThumbnailConfirmMessage(item.videoTitle)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -420,11 +421,11 @@ fun ResearchAndThumbScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = colors.error)
                 ) {
-                    Text("Delete")
+                    Text(strings.delete)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { itemToDeleteThumb = null }) { Text("Cancel") }
+                TextButton(onClick = { itemToDeleteThumb = null }) { Text(strings.cancel) }
             }
         )
     }
@@ -437,6 +438,7 @@ private fun ResearchEditDialog(
     onSave: (ResearchEntity) -> Unit
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     var creatorName by remember { mutableStateOf(research?.creatorName ?: "") }
     var videoTitle by remember { mutableStateOf(research?.videoTitle ?: "") }
     var whatILearned by remember { mutableStateOf(research?.whatILearned ?: "") }
@@ -446,7 +448,7 @@ private fun ResearchEditDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surfaceElevated,
-        title = { Text(if (research == null) "Add Research" else "Edit Research", fontWeight = FontWeight.Bold) },
+        title = { Text(if (research == null) strings.addResearchAction else strings.editResearchTitle, fontWeight = FontWeight.Bold) },
         text = {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth(),
@@ -456,7 +458,7 @@ private fun ResearchEditDialog(
                     OutlinedTextField(
                         value = creatorName,
                         onValueChange = { creatorName = it },
-                        label = { Text("Creator / Channel Name") },
+                        label = { Text(strings.creatorChannelLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth()
@@ -466,7 +468,7 @@ private fun ResearchEditDialog(
                     OutlinedTextField(
                         value = videoTitle,
                         onValueChange = { videoTitle = it },
-                        label = { Text("Video Title / Topic") },
+                        label = { Text(strings.videoTopicLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth()
@@ -476,7 +478,7 @@ private fun ResearchEditDialog(
                     OutlinedTextField(
                         value = whatILearned,
                         onValueChange = { whatILearned = it },
-                        label = { Text("What I Learned") },
+                        label = { Text(strings.whatILearnedLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth().height(90.dp)
@@ -486,7 +488,7 @@ private fun ResearchEditDialog(
                     OutlinedTextField(
                         value = strongPoints,
                         onValueChange = { strongPoints = it },
-                        label = { Text("Strong Points (Pacing, Editing, Visuals)") },
+                        label = { Text(strings.strongPointsLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth()
@@ -496,7 +498,7 @@ private fun ResearchEditDialog(
                     OutlinedTextField(
                         value = opportunities,
                         onValueChange = { opportunities = it },
-                        label = { Text("New Video Opportunity For Me") },
+                        label = { Text(strings.newOpportunityLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth()
@@ -528,14 +530,14 @@ private fun ResearchEditDialog(
                 shape = RoundedCornerShape(StudioRadius.sm),
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             ) {
-                Text("Save")
+                Text(strings.save)
             }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-            ) { Text("Cancel") }
+            ) { Text(strings.cancel) }
         }
     )
 }
@@ -547,6 +549,7 @@ private fun ThumbnailEditDialog(
     onSave: (ThumbnailPlanEntity) -> Unit
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     var title by remember { mutableStateOf(plan?.videoTitle ?: "") }
     var text by remember { mutableStateOf(plan?.thumbnailText ?: "") }
     var concept by remember { mutableStateOf(plan?.designConcept ?: "") }
@@ -556,7 +559,7 @@ private fun ThumbnailEditDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surfaceElevated,
-        title = { Text(if (plan == null) "New Thumbnail Plan" else "Edit Thumbnail", fontWeight = FontWeight.Bold) },
+        title = { Text(if (plan == null) strings.newThumbPlanAction else strings.editThumbnailTitle, fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -565,7 +568,7 @@ private fun ThumbnailEditDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Video Title") },
+                    label = { Text(strings.videoTitleLabel) },
                     colors = studioTextFieldColors(),
                     shape = RoundedCornerShape(StudioRadius.md),
                     modifier = Modifier.fillMaxWidth()
@@ -573,7 +576,7 @@ private fun ThumbnailEditDialog(
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
-                    label = { Text("Thumbnail Bold Text (Max 3-4 words)") },
+                    label = { Text(strings.thumbBoldTextLabel) },
                     colors = studioTextFieldColors(),
                     shape = RoundedCornerShape(StudioRadius.md),
                     modifier = Modifier.fillMaxWidth()
@@ -581,7 +584,7 @@ private fun ThumbnailEditDialog(
                 OutlinedTextField(
                     value = concept,
                     onValueChange = { concept = it },
-                    label = { Text("Design Concept & Facial Expression") },
+                    label = { Text(strings.designConceptLabel) },
                     colors = studioTextFieldColors(),
                     shape = RoundedCornerShape(StudioRadius.md),
                     modifier = Modifier.fillMaxWidth().height(80.dp)
@@ -589,7 +592,7 @@ private fun ThumbnailEditDialog(
                 OutlinedTextField(
                     value = colorScheme,
                     onValueChange = { colorScheme = it },
-                    label = { Text("Color Combination (e.g. Yellow & Navy)") },
+                    label = { Text(strings.colorComboLabel) },
                     colors = studioTextFieldColors(),
                     shape = RoundedCornerShape(StudioRadius.md),
                     modifier = Modifier.fillMaxWidth()
@@ -599,7 +602,7 @@ private fun ThumbnailEditDialog(
                         StudioFilterChip(
                             selected = status.equals(st, true),
                             onClick = { status = st },
-                            label = st,
+                            label = strings.statusBadgeLabel(st),
                             selectedTint = if (st == "Ready") colors.success else colors.violet
                         )
                     }
@@ -630,14 +633,14 @@ private fun ThumbnailEditDialog(
                 shape = RoundedCornerShape(StudioRadius.sm),
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             ) {
-                Text("Save")
+                Text(strings.save)
             }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-            ) { Text("Cancel") }
+            ) { Text(strings.cancel) }
         }
     )
 }

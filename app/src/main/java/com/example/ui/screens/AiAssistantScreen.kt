@@ -56,6 +56,7 @@ import com.example.ui.components.StudioCard
 import com.example.ui.components.StudioFilterChip
 import com.example.ui.components.StudioIconBadge
 import com.example.ui.components.studioTextFieldColors
+import com.example.ui.i18n.AppLanguage
 import com.example.ui.theme.StudioBorders
 import com.example.ui.theme.StudioRadius
 import com.example.ui.theme.StudioSpacing
@@ -85,13 +86,16 @@ fun AiAssistantScreen(
     onNavigateToSettings: () -> Unit
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     val context = LocalContext.current
     val aiState by viewModel.aiState.collectAsState()
 
     var selectedTool by remember { mutableStateOf("Generate YouTube Titles") }
     var topic by remember { mutableStateOf("") }
     var platform by remember { mutableStateOf("YouTube") }
-    var language by remember { mutableStateOf("English") }
+    var language by remember {
+        mutableStateOf(if (strings.language == AppLanguage.HINDI) "हिंदी" else "English")
+    }
     var targetAudience by remember { mutableStateOf("Tech & Digital Creators") }
     var category by remember { mutableStateOf("Tech & Tutorials") }
     var tone by remember { mutableStateOf("Engaging") }
@@ -109,7 +113,7 @@ fun AiAssistantScreen(
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val clip = ClipData.newPlainText("AI Generated Content", text)
         clipboard.setPrimaryClip(clip)
-        Toast.makeText(context, "Copied to clipboard!", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, strings.copiedClipboardToast, Toast.LENGTH_SHORT).show()
     }
 
     LazyColumn(
@@ -139,13 +143,13 @@ fun AiAssistantScreen(
                         )
                         Column {
                             Text(
-                                text = "Gemini Creator Assistant",
+                                text = strings.aiAssistantHeaderTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.textPrimary
                             )
                             Text(
-                                text = "Generate viral titles, hooks, SEO keywords, and scripts.",
+                                text = strings.aiAssistantHeaderSubtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textSecondary
                             )
@@ -155,7 +159,7 @@ fun AiAssistantScreen(
                     IconButton(onClick = onNavigateToSettings) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
-                            contentDescription = "AI Settings",
+                            contentDescription = strings.aiSettingsDesc,
                             tint = colors.primary
                         )
                     }
@@ -165,7 +169,7 @@ fun AiAssistantScreen(
 
         item {
             Text(
-                text = "Select Creator Tool",
+                text = strings.selectCreatorToolLabel,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = colors.textPrimary
@@ -176,7 +180,7 @@ fun AiAssistantScreen(
                     StudioFilterChip(
                         selected = selectedTool == tool,
                         onClick = { selectedTool = tool },
-                        label = tool,
+                        label = strings.aiToolLabel(tool),
                         selectedTint = colors.primary
                     )
                 }
@@ -187,8 +191,8 @@ fun AiAssistantScreen(
             OutlinedTextField(
                 value = topic,
                 onValueChange = { topic = it },
-                label = { Text("Topic / Video Concept / Draft Title") },
-                placeholder = { Text("e.g. How I Built a Creator App with Gemini") },
+                label = { Text(strings.topicConceptLabel) },
+                placeholder = { Text(strings.topicConceptPlaceholder) },
                 colors = studioTextFieldColors(),
                 shape = RoundedCornerShape(StudioRadius.md),
                 modifier = Modifier
@@ -205,7 +209,7 @@ fun AiAssistantScreen(
                 OutlinedTextField(
                     value = platform,
                     onValueChange = { platform = it },
-                    label = { Text("Platform") },
+                    label = { Text(strings.platformLabel) },
                     colors = studioTextFieldColors(),
                     shape = RoundedCornerShape(StudioRadius.md),
                     modifier = Modifier.weight(1f)
@@ -213,8 +217,8 @@ fun AiAssistantScreen(
                 OutlinedTextField(
                     value = language,
                     onValueChange = { language = it },
-                    label = { Text("Language") },
-                    placeholder = { Text("English / Hindi") },
+                    label = { Text(strings.languageLabel) },
+                    placeholder = { Text(strings.languagePlaceholder) },
                     colors = studioTextFieldColors(),
                     shape = RoundedCornerShape(StudioRadius.md),
                     modifier = Modifier.weight(1f)
@@ -230,7 +234,7 @@ fun AiAssistantScreen(
                 OutlinedTextField(
                     value = targetAudience,
                     onValueChange = { targetAudience = it },
-                    label = { Text("Target Audience") },
+                    label = { Text(strings.targetAudienceLabel) },
                     colors = studioTextFieldColors(),
                     shape = RoundedCornerShape(StudioRadius.md),
                     modifier = Modifier.weight(1f)
@@ -238,7 +242,7 @@ fun AiAssistantScreen(
                 OutlinedTextField(
                     value = category,
                     onValueChange = { category = it },
-                    label = { Text("Category") },
+                    label = { Text(strings.categoryLabel) },
                     colors = studioTextFieldColors(),
                     shape = RoundedCornerShape(StudioRadius.md),
                     modifier = Modifier.weight(1f)
@@ -248,7 +252,7 @@ fun AiAssistantScreen(
 
         item {
             Text(
-                text = "Desired Tone",
+                text = strings.desiredToneLabel,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.textSecondary
@@ -259,7 +263,7 @@ fun AiAssistantScreen(
                     StudioFilterChip(
                         selected = tone == t,
                         onClick = { tone = t },
-                        label = t,
+                        label = strings.aiToneLabel(t),
                         selectedTint = colors.violet
                     )
                 }
@@ -270,8 +274,8 @@ fun AiAssistantScreen(
             OutlinedTextField(
                 value = instructions,
                 onValueChange = { instructions = it },
-                label = { Text("Additional Custom Instructions (Optional)") },
-                placeholder = { Text("e.g. Keep under 60 chars, emphasize high CTR") },
+                label = { Text(strings.extraInstructionsLabel) },
+                placeholder = { Text(strings.extraInstructionsPlaceholder) },
                 colors = studioTextFieldColors(),
                 shape = RoundedCornerShape(StudioRadius.md),
                 modifier = Modifier.fillMaxWidth()
@@ -306,11 +310,11 @@ fun AiAssistantScreen(
                         strokeWidth = 2.dp
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Generating with AI...")
+                    Text(strings.generatingWithAi)
                 } else {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Generate Results", fontWeight = FontWeight.Bold)
+                    Text(strings.generateResultsBtn, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -336,7 +340,7 @@ fun AiAssistantScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = "Generated Output (Editable)",
+                                    text = strings.generatedOutputTitle,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = colors.textPrimary
@@ -345,7 +349,7 @@ fun AiAssistantScreen(
                             IconButton(onClick = { copyText(currentText) }) {
                                 Icon(
                                     imageVector = Icons.Rounded.ContentCopy,
-                                    contentDescription = "Copy",
+                                    contentDescription = strings.copy,
                                     tint = colors.primary,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -367,7 +371,7 @@ fun AiAssistantScreen(
                         Spacer(modifier = Modifier.height(StudioSpacing.md))
 
                         Text(
-                            text = "Save Output Directly To:",
+                            text = strings.saveOutputDirectlyTo,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.textSecondary
@@ -388,7 +392,7 @@ fun AiAssistantScreen(
                                             tags = "AI, $platform"
                                         )
                                     )
-                                    Toast.makeText(context, "Saved to Quick Notes!", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, strings.savedToNotesToast, Toast.LENGTH_SHORT).show()
                                 },
                                 shape = RoundedCornerShape(StudioRadius.sm),
                                 border = BorderStroke(StudioBorders.hairline, colors.border),
@@ -396,7 +400,7 @@ fun AiAssistantScreen(
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 44.dp)
                             ) {
-                                Text("Notes", fontSize = 12.sp)
+                                Text(strings.navNotes, fontSize = 12.sp)
                             }
 
                             OutlinedButton(
@@ -410,7 +414,7 @@ fun AiAssistantScreen(
                                             priority = "High"
                                         )
                                     )
-                                    Toast.makeText(context, "Saved to Idea Bank!", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, strings.savedToIdeasToast, Toast.LENGTH_SHORT).show()
                                 },
                                 shape = RoundedCornerShape(StudioRadius.sm),
                                 border = BorderStroke(StudioBorders.hairline, colors.border),
@@ -418,7 +422,7 @@ fun AiAssistantScreen(
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 44.dp)
                             ) {
-                                Text("Ideas", fontSize = 12.sp)
+                                Text(strings.navIdeas, fontSize = 12.sp)
                             }
 
                             OutlinedButton(
@@ -431,7 +435,7 @@ fun AiAssistantScreen(
                                             category = category
                                         )
                                     )
-                                    Toast.makeText(context, "Saved to Title Bank!", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, strings.savedToTitlesToast, Toast.LENGTH_SHORT).show()
                                 },
                                 shape = RoundedCornerShape(StudioRadius.sm),
                                 border = BorderStroke(StudioBorders.hairline, colors.border),
@@ -439,7 +443,7 @@ fun AiAssistantScreen(
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 44.dp)
                             ) {
-                                Text("Titles", fontSize = 12.sp)
+                                Text(strings.navTitles, fontSize = 12.sp)
                             }
                         }
                     }
@@ -460,7 +464,7 @@ fun AiAssistantScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "AI Notice: ${state.message}",
+                                text = strings.aiNoticeLine(state.message),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.error
@@ -468,7 +472,7 @@ fun AiAssistantScreen(
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Tip: You can add your Gemini API key in Settings -> AI Configuration to enable cloud AI, or use offline creator formulas.",
+                            text = strings.aiTipFallback,
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary
                         )

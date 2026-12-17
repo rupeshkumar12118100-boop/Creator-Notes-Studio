@@ -107,6 +107,7 @@ fun NotesScreen(
     onDismissAddDialog: () -> Unit = {}
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     val activeNotes by viewModel.activeNotes.collectAsState()
     val archivedNotes by viewModel.archivedNotes.collectAsState()
     val pendingFilter by viewModel.pendingFilterRequest.collectAsState()
@@ -156,7 +157,9 @@ fun NotesScreen(
         }
     }
 
-    val dateFormatter = remember { SimpleDateFormat("MMM dd, yyyy • hh:mm a", Locale.getDefault()) }
+    val dateFormatter = remember(strings.language) {
+        SimpleDateFormat("MMM dd, yyyy • hh:mm a", strings.language.toJavaLocale())
+    }
 
     Column(
         modifier = Modifier
@@ -166,7 +169,7 @@ fun NotesScreen(
         StudioSearchField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = "Search notes, tags, or content...",
+            placeholder = strings.notesSearchPlaceholder,
             modifier = Modifier
                 .padding(horizontal = StudioSpacing.lg, vertical = StudioSpacing.sm)
                 .testTag("notes_search_field")
@@ -197,7 +200,7 @@ fun NotesScreen(
                     },
                     text = {
                         Text(
-                            text = folder,
+                            text = strings.noteFolderLabel(folder),
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = if (selected) colors.primary else colors.textSecondary
                         )
@@ -216,7 +219,7 @@ fun NotesScreen(
             StudioFilterChip(
                 selected = showFavoritesOnly,
                 onClick = { showFavoritesOnly = !showFavoritesOnly },
-                label = "Favorites",
+                label = strings.favoritesLabel,
                 leadingIcon = if (showFavoritesOnly) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
                 selectedTint = colors.error
             )
@@ -224,7 +227,7 @@ fun NotesScreen(
             StudioFilterChip(
                 selected = showArchivedOnly,
                 onClick = { showArchivedOnly = !showArchivedOnly },
-                label = if (showArchivedOnly) "Archived" else "Active",
+                label = if (showArchivedOnly) strings.archivedLabel else strings.activeLabel,
                 leadingIcon = if (showArchivedOnly) Icons.Rounded.Archive else Icons.Rounded.Unarchive,
                 selectedTint = colors.cyan
             )
@@ -233,7 +236,7 @@ fun NotesScreen(
                 StudioFilterChip(
                     selected = true,
                     onClick = { selectedFolder = "All"; selectedTabIndex = 0 },
-                    label = "$selectedFolder ×",
+                    label = "${strings.noteFolderLabel(selectedFolder)} ×",
                     selectedTint = colors.violet
                 )
             }
@@ -242,9 +245,9 @@ fun NotesScreen(
         if (filteredNotes.isEmpty()) {
             StudioEmptyState(
                 icon = Icons.Rounded.Description,
-                title = if (showArchivedOnly) "No archived notes" else "No notes found",
-                subtitle = "Capture quick creator notes, scripts, and growth takeaways. Tap + to create one.",
-                actionLabel = if (!showArchivedOnly) "Create Note" else null,
+                title = if (showArchivedOnly) strings.noArchivedNotesTitle else strings.noNotesFoundTitle,
+                subtitle = strings.notesEmptySubtitle,
+                actionLabel = if (!showArchivedOnly) strings.createNoteLabel else null,
                 onActionClick = if (!showArchivedOnly) ({ isCreatingNote = true }) else null
             )
         } else {
@@ -290,8 +293,8 @@ fun NotesScreen(
         AlertDialog(
             onDismissRequest = { noteToDelete = null },
             containerColor = colors.surfaceElevated,
-            title = { Text("Delete Note", fontWeight = FontWeight.Bold) },
-            text = { Text("Are you sure you want to delete '${note.title}'? This action cannot be undone.") },
+            title = { Text(strings.deleteNoteTitle, fontWeight = FontWeight.Bold) },
+            text = { Text(strings.deleteConfirmMessage(note.title)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -300,12 +303,12 @@ fun NotesScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = colors.error)
                 ) {
-                    Text("Delete")
+                    Text(strings.delete)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { noteToDelete = null }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -323,6 +326,7 @@ private fun NoteCardItem(
     onToggleArchive: () -> Unit
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     val labelColor = remember(note.colorHex) {
         try {
             Color(android.graphics.Color.parseColor(note.colorHex))
@@ -352,14 +356,14 @@ private fun NoteCardItem(
                         .clip(CircleShape)
                         .background(labelColor)
                 )
-                StudioBadge(text = note.folder, color = colors.primary)
+                StudioBadge(text = strings.noteFolderLabel(note.folder), color = colors.primary)
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onTogglePin) {
                     Icon(
                         imageVector = if (note.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
-                        contentDescription = "Pin Note",
+                        contentDescription = strings.pinNoteDesc,
                         tint = if (note.isPinned) colors.primary else colors.textMuted,
                         modifier = Modifier.size(19.dp)
                     )
@@ -367,7 +371,7 @@ private fun NoteCardItem(
                 IconButton(onClick = onToggleFavorite) {
                     Icon(
                         imageVector = if (note.isFavorite) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
-                        contentDescription = "Favorite Note",
+                        contentDescription = strings.favoriteNoteDesc,
                         tint = if (note.isFavorite) colors.error else colors.textMuted,
                         modifier = Modifier.size(19.dp)
                     )
@@ -433,7 +437,7 @@ private fun NoteCardItem(
                 IconButton(onClick = onToggleArchive) {
                     Icon(
                         imageVector = if (note.isArchived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
-                        contentDescription = "Archive",
+                        contentDescription = strings.archiveDesc,
                         tint = colors.textSecondary,
                         modifier = Modifier.size(18.dp)
                     )
@@ -441,7 +445,7 @@ private fun NoteCardItem(
                 IconButton(onClick = onEdit) {
                     Icon(
                         imageVector = Icons.Rounded.Edit,
-                        contentDescription = "Edit",
+                        contentDescription = strings.edit,
                         tint = colors.textSecondary,
                         modifier = Modifier.size(18.dp)
                     )
@@ -449,7 +453,7 @@ private fun NoteCardItem(
                 IconButton(onClick = onDelete) {
                     Icon(
                         imageVector = Icons.Rounded.Delete,
-                        contentDescription = "Delete",
+                        contentDescription = strings.delete,
                         tint = colors.error,
                         modifier = Modifier.size(18.dp)
                     )
@@ -466,6 +470,7 @@ private fun NoteEditDialog(
     onSave: (NoteEntity) -> Unit
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     var title by remember { mutableStateOf(note?.title ?: "") }
     var content by remember { mutableStateOf(note?.content ?: "") }
     var folder by remember { mutableStateOf(note?.folder ?: "General Ideas") }
@@ -487,11 +492,11 @@ private fun NoteEditDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (note == null) "Create Note" else "Edit Note",
+                    text = if (note == null) strings.createNoteLabel else strings.editNoteLabel,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "$wordCount words",
+                    text = strings.wordsCount(wordCount),
                     fontFamily = JetBrainsMonoFamily,
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.primary
@@ -507,7 +512,7 @@ private fun NoteEditDialog(
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text("Note Title") },
+                        label = { Text(strings.noteTitleLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier
@@ -520,7 +525,7 @@ private fun NoteEditDialog(
                     OutlinedTextField(
                         value = content,
                         onValueChange = { content = it },
-                        label = { Text("Content / Notes") },
+                        label = { Text(strings.noteContentLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier
@@ -533,7 +538,7 @@ private fun NoteEditDialog(
                     OutlinedTextField(
                         value = folder,
                         onValueChange = { folder = it },
-                        label = { Text("Folder / Category") },
+                        label = { Text(strings.folderCategoryLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth(),
@@ -544,7 +549,7 @@ private fun NoteEditDialog(
                     OutlinedTextField(
                         value = tags,
                         onValueChange = { tags = it },
-                        label = { Text("Tags (comma-separated)") },
+                        label = { Text(strings.tagsCommaLabel) },
                         colors = studioTextFieldColors(),
                         shape = RoundedCornerShape(StudioRadius.md),
                         modifier = Modifier.fillMaxWidth(),
@@ -556,13 +561,13 @@ private fun NoteEditDialog(
                         StudioFilterChip(
                             selected = isPinned,
                             onClick = { isPinned = !isPinned },
-                            label = "Pinned",
+                            label = strings.pinnedChipLabel,
                             leadingIcon = Icons.Rounded.PushPin
                         )
                         StudioFilterChip(
                             selected = isFavorite,
                             onClick = { isFavorite = !isFavorite },
-                            label = "Favorite",
+                            label = strings.favoriteChipLabel,
                             leadingIcon = Icons.Rounded.Favorite,
                             selectedTint = colors.error
                         )
@@ -570,7 +575,7 @@ private fun NoteEditDialog(
                 }
                 item {
                     Text(
-                        text = "Label Color",
+                        text = strings.labelColorTitle,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.textSecondary
@@ -627,7 +632,7 @@ private fun NoteEditDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("save_note_button")
             ) {
-                Text("Save")
+                Text(strings.save)
             }
         },
         dismissButton = {
@@ -635,7 +640,7 @@ private fun NoteEditDialog(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             ) {
-                Text("Cancel")
+                Text(strings.cancel)
             }
         }
     )

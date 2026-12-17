@@ -18,6 +18,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LocalStudioStrings
+import com.example.ui.i18n.StudioStrings
+import com.example.ui.i18n.stringsForLanguage
 
 private val DarkColorScheme = darkColorScheme(
     primary = BrandIndigoBright,
@@ -82,12 +86,18 @@ object StudioTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalStudioColors.current
+
+    val strings: StudioStrings
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalStudioStrings.current
 }
 
 @Composable
 fun CreatorStudioTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
+    language: AppLanguage = AppLanguage.DEFAULT,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
@@ -100,6 +110,7 @@ fun CreatorStudioTheme(
     }
 
     val studioColors = if (darkTheme) DarkStudioColors else LightStudioColors
+    val studioStrings = stringsForLanguage(language)
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -113,7 +124,10 @@ fun CreatorStudioTheme(
         }
     }
 
-    CompositionLocalProvider(LocalStudioColors provides studioColors) {
+    CompositionLocalProvider(
+        LocalStudioColors provides studioColors,
+        LocalStudioStrings provides studioStrings
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,
@@ -127,5 +141,11 @@ fun CreatorStudioTheme(
 fun CreatorNotesStudioTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
+    language: AppLanguage = AppLanguage.DEFAULT,
     content: @Composable () -> Unit
-) = CreatorStudioTheme(darkTheme = darkTheme, dynamicColor = dynamicColor, content = content)
+) = CreatorStudioTheme(
+    darkTheme = darkTheme,
+    dynamicColor = dynamicColor,
+    language = language,
+    content = content
+)

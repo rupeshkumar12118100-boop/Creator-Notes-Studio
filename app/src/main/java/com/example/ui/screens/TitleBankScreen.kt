@@ -78,6 +78,7 @@ import com.example.ui.components.StudioEmptyState
 import com.example.ui.components.StudioFilterChip
 import com.example.ui.components.StudioSearchField
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.PlusJakartaSansFamily
 import com.example.ui.theme.StudioBorders
 import com.example.ui.theme.StudioRadius
 import com.example.ui.theme.StudioSpacing
@@ -94,6 +95,7 @@ fun TitleBankScreen(
     onDismissAddDialog: () -> Unit = {}
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     val context = LocalContext.current
     val allTitles by viewModel.allTitles.collectAsState()
     val customPlatforms by viewModel.allCustomPlatforms.collectAsState()
@@ -123,18 +125,37 @@ fun TitleBankScreen(
         }
     }
 
-    val dynamicPlatformFilters = remember(allTitles, customPlatforms) {
-        val extras = (customPlatforms.map { it.name } + allTitles.map { it.platform })
-            .map { it.trim() }
+    // Exact filter order:
+    // 1. All, 2. BharatTube, 3. AtoPlay, 4. Soraivy, 5. Bideo
+    // Followed by user-created custom platforms in creation order, then Customize,
+    // and any legacy/retained record platforms (such as YouTube) if present in saved titles.
+    val userCustomPlatformNames = remember(customPlatforms) {
+        customPlatforms
+            .map { it.name.trim() }
             .filter { name ->
                 name.isNotBlank() &&
-                    platformsList.none { it.equals(name, ignoreCase = true) }
+                    platformsList.none { it.equals(name, ignoreCase = true) } &&
+                    !name.equals("Customize", ignoreCase = true)
             }
             .distinctBy { it.lowercase() }
-        platformsList + extras
     }
 
-    // Apply platform + search first so usage chip counts accurately reflect visible scope
+    val legacyOrRetainedPlatforms = remember(allTitles, userCustomPlatformNames) {
+        allTitles
+            .map { it.platform.trim() }
+            .filter { name ->
+                name.isNotBlank() &&
+                    platformsList.none { it.equals(name, ignoreCase = true) } &&
+                    userCustomPlatformNames.none { it.equals(name, ignoreCase = true) } &&
+                    !name.equals("Customize", ignoreCase = true)
+            }
+            .distinctBy { it.lowercase() }
+    }
+
+    val orderedPlatformsBeforeCustomize = remember(userCustomPlatformNames) {
+        platformsList + userCustomPlatformNames
+    }
+
     val platformAndSearchFiltered = remember(allTitles, selectedPlatform, searchQuery) {
         allTitles.filter { item ->
             val matchesPlatform = if (selectedPlatform == "All") {
@@ -163,13 +184,11 @@ fun TitleBankScreen(
         }
     }
 
-    // Summary counts across all saved title packages
     val totalCount = allTitles.size
     val unusedTotal = remember(allTitles) { allTitles.count { it.usageStatus == TitleUsageStatus.UNUSED } }
     val partialTotal = remember(allTitles) { allTitles.count { it.usageStatus == TitleUsageStatus.PARTIALLY_USED } }
     val usedTotal = remember(allTitles) { allTitles.count { it.usageStatus == TitleUsageStatus.USED } }
 
-    // Contextual usage chip counts matching active platform & search
     val scopeAllCount = platformAndSearchFiltered.size
     val scopeUnusedCount = remember(platformAndSearchFiltered) {
         platformAndSearchFiltered.count { it.usageStatus == TitleUsageStatus.UNUSED }
@@ -185,7 +204,7 @@ fun TitleBankScreen(
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val clip = ClipData.newPlainText(label, text)
         clipboard.setPrimaryClip(clip)
-        Toast.makeText(context, "$label copied to clipboard!", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "$label ${strings.copiedToastSuffix}", Toast.LENGTH_SHORT).show()
     }
 
     Column(
@@ -196,7 +215,7 @@ fun TitleBankScreen(
         StudioSearchField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = "Search titles, descriptions, hashtags...",
+            placeholder = strings.titlesSearchPlaceholder,
             modifier = Modifier.padding(horizontal = StudioSpacing.lg, vertical = StudioSpacing.sm)
         )
 
@@ -208,7 +227,7 @@ fun TitleBankScreen(
         ) {
             item {
                 TitleSummaryMiniCard(
-                    label = "Total Packages",
+                    label = strings.summaryTotalPackages,
                     count = totalCount,
                     accent = colors.primary,
                     selected = selectedUsageFilter == null,
@@ -218,7 +237,7 @@ fun TitleBankScreen(
             }
             item {
                 TitleSummaryMiniCard(
-                    label = "Unused",
+                    label = strings.summaryUnused,
                     count = unusedTotal,
                     accent = colors.cyan,
                     selected = selectedUsageFilter == TitleUsageStatus.UNUSED,
@@ -231,7 +250,7 @@ fun TitleBankScreen(
             }
             item {
                 TitleSummaryMiniCard(
-                    label = "Partially Used",
+                    label = strings.summaryPartiallyUsed,
                     count = partialTotal,
                     accent = colors.warning,
                     selected = selectedUsageFilter == TitleUsageStatus.PARTIALLY_USED,
@@ -244,7 +263,7 @@ fun TitleBankScreen(
             }
             item {
                 TitleSummaryMiniCard(
-                    label = "Fully Used",
+                    label = strings.summaryFullyUsed,
                     count = usedTotal,
                     accent = colors.success,
                     selected = selectedUsageFilter == TitleUsageStatus.USED,
@@ -257,21 +276,23 @@ fun TitleBankScreen(
             }
         }
 
-        // Platform Filters + Manage Platforms Action
+        // Exact Platform Filter Order: All -> BharatTube -> AtoPlay -> Soraivy -> Bideo -> [Custom...] -> Customize
         LazyRow(
             contentPadding = PaddingValues(horizontal = StudioSpacing.lg, vertical = StudioSpacing.xs),
             horizontalArrangement = Arrangement.spacedBy(StudioSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.testTag("platform_filter_row")
         ) {
-            items(dynamicPlatformFilters, key = { "plat_$it" }) { platform ->
+            items(orderedPlatformsBeforeCustomize, key = { "plat_$it" }) { platform ->
                 StudioFilterChip(
                     selected = selectedPlatform.equals(platform, ignoreCase = true),
                     onClick = { selectedPlatform = platform },
-                    label = platform,
-                    selectedTint = colors.cyan
+                    label = if (platform == "All") strings.allLabel else platform,
+                    selectedTint = colors.primary,
+                    modifier = Modifier.testTag("platform_chip_$platform")
                 )
             }
-            item(key = "manage_platforms_chip") {
+            item(key = "customize_platforms_chip") {
                 OutlinedButton(
                     onClick = { showManagePlatformsDialog = true },
                     shape = RoundedCornerShape(StudioRadius.sm),
@@ -279,22 +300,31 @@ fun TitleBankScreen(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 40.dp)
-                        .testTag("manage_platforms_button")
+                        .testTag("customize_platforms_button")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Tune,
-                        contentDescription = "Manage Platforms",
+                        contentDescription = strings.customizePlatformsDesc,
                         tint = colors.primary,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Manage Platforms",
+                        text = strings.customizeChipLabel,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.primary
                     )
                 }
+            }
+            items(legacyOrRetainedPlatforms, key = { "legacy_plat_$it" }) { platform ->
+                StudioFilterChip(
+                    selected = selectedPlatform.equals(platform, ignoreCase = true),
+                    onClick = { selectedPlatform = platform },
+                    label = platform,
+                    selectedTint = colors.violet,
+                    modifier = Modifier.testTag("platform_chip_$platform")
+                )
             }
         }
 
@@ -308,7 +338,7 @@ fun TitleBankScreen(
                 StudioFilterChip(
                     selected = selectedUsageFilter == null,
                     onClick = { selectedUsageFilter = null },
-                    label = "All ($scopeAllCount)",
+                    label = strings.allCountLabel(scopeAllCount),
                     selectedTint = colors.primary,
                     modifier = Modifier.testTag("usage_filter_all")
                 )
@@ -317,7 +347,7 @@ fun TitleBankScreen(
                 StudioFilterChip(
                     selected = selectedUsageFilter == TitleUsageStatus.UNUSED,
                     onClick = { selectedUsageFilter = TitleUsageStatus.UNUSED },
-                    label = "Unused ($scopeUnusedCount)",
+                    label = strings.unusedCountLabel(scopeUnusedCount),
                     selectedTint = colors.cyan,
                     modifier = Modifier.testTag("usage_filter_unused")
                 )
@@ -326,7 +356,7 @@ fun TitleBankScreen(
                 StudioFilterChip(
                     selected = selectedUsageFilter == TitleUsageStatus.PARTIALLY_USED,
                     onClick = { selectedUsageFilter = TitleUsageStatus.PARTIALLY_USED },
-                    label = "Partially Used ($scopePartialCount)",
+                    label = strings.partialCountLabel(scopePartialCount),
                     selectedTint = colors.warning,
                     modifier = Modifier.testTag("usage_filter_partial")
                 )
@@ -335,7 +365,7 @@ fun TitleBankScreen(
                 StudioFilterChip(
                     selected = selectedUsageFilter == TitleUsageStatus.USED,
                     onClick = { selectedUsageFilter = TitleUsageStatus.USED },
-                    label = "Used ($scopeUsedCount)",
+                    label = strings.usedCountLabel(scopeUsedCount),
                     selectedTint = colors.success,
                     modifier = Modifier.testTag("usage_filter_used")
                 )
@@ -345,13 +375,13 @@ fun TitleBankScreen(
         if (filteredList.isEmpty()) {
             StudioEmptyState(
                 icon = Icons.Rounded.Title,
-                title = "No saved titles or descriptions",
+                title = strings.noTitlesTitle,
                 subtitle = if (allTitles.isEmpty()) {
-                    "Store viral title variations, SEO keywords, hashtags, and descriptions in one place."
+                    strings.noTitlesEmptyDbSubtitle
                 } else {
-                    "No title packages match the selected platform, usage status, or search filter."
+                    strings.noTitlesFilteredSubtitle
                 },
-                actionLabel = if (allTitles.isEmpty()) "Add Title Package" else "Reset Filters",
+                actionLabel = if (allTitles.isEmpty()) strings.addTitlePackageAction else strings.resetFiltersAction,
                 onActionClick = {
                     if (allTitles.isEmpty()) {
                         isAdding = true
@@ -378,21 +408,21 @@ fun TitleBankScreen(
                         onToggleComponent = { component, used ->
                             viewModel.toggleTitleComponentUsed(item, component, used)
                         },
-                        onCopyTitle = { copyToClipboard("Title", item.videoTitle) },
-                        onCopyDescription = { copyToClipboard("Description", item.description) },
-                        onCopyHashtags = { copyToClipboard("Hashtags", item.hashtags) },
-                        onCopyTags = { copyToClipboard("SEO Tags", item.seoTags) },
+                        onCopyTitle = { copyToClipboard(strings.clipLabelTitle, item.videoTitle) },
+                        onCopyDescription = { copyToClipboard(strings.clipLabelDescription, item.description) },
+                        onCopyHashtags = { copyToClipboard(strings.clipLabelHashtags, item.hashtags) },
+                        onCopyTags = { copyToClipboard(strings.clipLabelSeoTags, item.seoTags) },
                         onCopyAll = {
                             val fullPackage = """
-                                Title: ${item.videoTitle}
+                                ${strings.clipLabelTitle}: ${item.videoTitle}
                                 
-                                Description:
+                                ${strings.clipLabelDescription}:
                                 ${item.description}
                                 
-                                Hashtags: ${item.hashtags}
-                                SEO Tags: ${item.seoTags}
+                                ${strings.clipLabelHashtags}: ${item.hashtags}
+                                ${strings.clipLabelSeoTags}: ${item.seoTags}
                             """.trimIndent()
-                            copyToClipboard("Full Package", fullPackage)
+                            copyToClipboard(strings.clipLabelFullPackage, fullPackage)
                         }
                     )
                 }
@@ -469,8 +499,8 @@ fun TitleBankScreen(
         AlertDialog(
             onDismissRequest = { itemToDelete = null },
             containerColor = colors.surfaceElevated,
-            title = { Text("Delete Title Package", fontWeight = FontWeight.Bold) },
-            text = { Text("Are you sure you want to delete '${item.videoTitle}'?") },
+            title = { Text(strings.deleteTitlePackageTitle, fontWeight = FontWeight.Bold) },
+            text = { Text(strings.deleteConfirmMessage(item.videoTitle)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -480,7 +510,7 @@ fun TitleBankScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = colors.error),
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("Delete")
+                    Text(strings.delete)
                 }
             },
             dismissButton = {
@@ -488,7 +518,7 @@ fun TitleBankScreen(
                     onClick = { itemToDelete = null },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -554,6 +584,7 @@ private fun TitleBankCardItem(
     onCopyAll: () -> Unit
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     var showComponentTracker by remember(item.id) { mutableStateOf(false) }
 
     val usageStatus = item.usageStatus
@@ -562,12 +593,28 @@ private fun TitleBankCardItem(
         TitleUsageStatus.PARTIALLY_USED -> colors.warning
         TitleUsageStatus.UNUSED -> colors.textSecondary
     }
-    val savedDateText = remember(item.createdAt) {
-        TitleDateFormatter.formatSavedDateTime(item.createdAt)
+    val savedDateText = remember(item.createdAt, strings.language) {
+        TitleDateFormatter.formatSavedDateTime(item.createdAt, strings.language)
     }
+
+    // Restored classic Title Bank semantic accents
+    val platformBadgeColor = if (colors.isDark) colors.violet else Color(0xFF7C3AED)
+    val statusBadgeColor = if (item.status.equals("Ready", true)) {
+        if (colors.isDark) colors.secondary else Color(0xFF2563EB)
+    } else {
+        colors.textSecondary
+    }
+    val descriptionBg = if (colors.isDark) colors.surface else Color.White
+    val descriptionBorder = if (colors.isDark) colors.border else Color(0xFFCBD5E1)
+    val descriptionTextColor = if (colors.isDark) colors.textPrimary else Color(0xFF1E293B)
+    val hashtagColor = if (colors.isDark) Color(0xFFF472B6) else Color(0xFFDB2777)
+    val copyAccent = if (colors.isDark) colors.violet else Color(0xFF6D28D9)
+    val copyButtonBg = if (colors.isDark) colors.surfaceElevated else Color.White
+    val copyButtonBorder = if (colors.isDark) colors.border else Color(0xFFD8D5F5)
 
     StudioCard(
         onClick = onEdit,
+        cornerRadius = 18.dp,
         modifier = Modifier.testTag("title_card_${item.id}")
     ) {
         Row(
@@ -580,17 +627,10 @@ private fun TitleBankCardItem(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                StudioBadge(text = item.platform, color = colors.primary)
+                StudioBadge(text = item.platform, color = platformBadgeColor)
+                StudioBadge(text = strings.statusBadgeLabel(item.status), color = statusBadgeColor)
                 StudioBadge(
-                    text = item.status,
-                    color = if (item.status.equals("Ready", true)) colors.cyan else colors.secondary
-                )
-                StudioBadge(
-                    text = when (usageStatus) {
-                        TitleUsageStatus.USED -> "Used (4/4)"
-                        TitleUsageStatus.PARTIALLY_USED -> "Partially Used (${item.usedComponentCount}/4)"
-                        TitleUsageStatus.UNUSED -> "Unused"
-                    },
+                    text = strings.titleUsageBadge(usageStatus, item.usedComponentCount),
                     color = usageBadgeColor,
                     leadingIcon = if (usageStatus == TitleUsageStatus.USED) Icons.Rounded.CheckCircle else null,
                     modifier = Modifier.testTag("usage_badge_${item.id}")
@@ -601,7 +641,7 @@ private fun TitleBankCardItem(
                 IconButton(onClick = onEdit) {
                     Icon(
                         imageVector = Icons.Rounded.Edit,
-                        contentDescription = "Edit",
+                        contentDescription = strings.edit,
                         tint = colors.textSecondary,
                         modifier = Modifier.size(18.dp)
                     )
@@ -609,7 +649,7 @@ private fun TitleBankCardItem(
                 IconButton(onClick = onDelete) {
                     Icon(
                         imageVector = Icons.Rounded.Delete,
-                        contentDescription = "Delete",
+                        contentDescription = strings.delete,
                         tint = colors.error,
                         modifier = Modifier.size(18.dp)
                     )
@@ -619,11 +659,15 @@ private fun TitleBankCardItem(
 
         Spacer(modifier = Modifier.height(StudioSpacing.xs))
 
+        // Restored Bold Title Typography (supports Hindi + English Unicode, natural wrapping, zero truncation)
         Text(
             text = item.videoTitle,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = colors.textPrimary
+            fontFamily = PlusJakartaSansFamily,
+            fontSize = 18.sp,
+            lineHeight = 25.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = colors.textPrimary,
+            modifier = Modifier.testTag("title_card_heading_${item.id}")
         )
 
         Spacer(modifier = Modifier.height(4.dp))
@@ -639,7 +683,7 @@ private fun TitleBankCardItem(
                 modifier = Modifier.size(12.dp)
             )
             Text(
-                text = "Saved: $savedDateText",
+                text = strings.savedDateLabel(savedDateText),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.textMuted
             )
@@ -648,29 +692,31 @@ private fun TitleBankCardItem(
         if (item.alternativeTitles.isNotBlank()) {
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Alt: ${item.alternativeTitles.replace("\n", " • ")}",
+                text = "${strings.altPrefixLabel} ${item.alternativeTitles.replace("\n", " • ")}",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.cyan,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                fontWeight = FontWeight.Medium
             )
         }
 
+        // Restored Description Box (Crisp white in light mode / high-contrast surface in dark mode, visible rounded border, full content)
         if (item.description.isNotBlank()) {
             Spacer(modifier = Modifier.height(StudioSpacing.sm))
             Surface(
-                shape = RoundedCornerShape(StudioRadius.sm),
-                color = colors.surfaceInput,
-                border = BorderStroke(StudioBorders.hairline, colors.borderSubtle),
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(12.dp),
+                color = descriptionBg,
+                border = BorderStroke(1.2.dp, descriptionBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("title_description_box_${item.id}")
             ) {
                 Text(
                     text = item.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(10.dp)
+                    fontSize = 14.sp,
+                    lineHeight = 21.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = descriptionTextColor,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
                 )
             }
         }
@@ -679,103 +725,132 @@ private fun TitleBankCardItem(
             Spacer(modifier = Modifier.height(StudioSpacing.sm))
             Text(
                 text = item.hashtags,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.violet,
-                fontWeight = FontWeight.SemiBold
+                fontSize = 13.5.sp,
+                lineHeight = 19.sp,
+                color = hashtagColor,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.testTag("title_hashtags_${item.id}")
             )
         }
 
         if (item.seoTags.isNotBlank()) {
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Row(
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Tag,
                     contentDescription = null,
                     tint = colors.textMuted,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(14.dp)
                 )
                 Text(
                     text = item.seoTags,
                     style = MaterialTheme.typography.labelSmall,
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = colors.textSecondary
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(StudioSpacing.md))
 
-        // Existing Copy Actions Row (Preserved Intact)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item {
-                OutlinedButton(
-                    onClick = onCopyTitle,
-                    shape = RoundedCornerShape(StudioRadius.sm),
-                    border = BorderStroke(StudioBorders.hairline, colors.border),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier = Modifier.defaultMinSize(minHeight = 40.dp)
-                ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(13.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Title", fontSize = 11.sp)
-                }
+        // Restored Purple/Blue Pill Copy Buttons Row (Title, Desc, Hashtags, Tags if present, Copy All)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = onCopyTitle,
+                shape = RoundedCornerShape(StudioRadius.pill),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = copyButtonBg,
+                    contentColor = copyAccent
+                ),
+                border = BorderStroke(1.dp, copyButtonBorder),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 44.dp)
+                    .testTag("copy_title_${item.id}")
+            ) {
+                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(strings.titleCopyBtn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
-            item {
-                OutlinedButton(
-                    onClick = onCopyDescription,
-                    shape = RoundedCornerShape(StudioRadius.sm),
-                    border = BorderStroke(StudioBorders.hairline, colors.border),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier = Modifier.defaultMinSize(minHeight = 40.dp)
-                ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(13.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Desc", fontSize = 11.sp)
-                }
+
+            OutlinedButton(
+                onClick = onCopyDescription,
+                shape = RoundedCornerShape(StudioRadius.pill),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = copyButtonBg,
+                    contentColor = copyAccent
+                ),
+                border = BorderStroke(1.dp, copyButtonBorder),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 44.dp)
+                    .testTag("copy_desc_${item.id}")
+            ) {
+                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(strings.descCopyBtn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
-            item {
-                OutlinedButton(
-                    onClick = onCopyHashtags,
-                    shape = RoundedCornerShape(StudioRadius.sm),
-                    border = BorderStroke(StudioBorders.hairline, colors.border),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier = Modifier.defaultMinSize(minHeight = 40.dp)
-                ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(13.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Hashtags", fontSize = 11.sp)
-                }
+
+            OutlinedButton(
+                onClick = onCopyHashtags,
+                shape = RoundedCornerShape(StudioRadius.pill),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = copyButtonBg,
+                    contentColor = copyAccent
+                ),
+                border = BorderStroke(1.dp, copyButtonBorder),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 44.dp)
+                    .testTag("copy_hashtags_${item.id}")
+            ) {
+                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(strings.hashtagsCopyBtn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
+
             if (item.seoTags.isNotBlank()) {
-                item {
-                    OutlinedButton(
-                        onClick = onCopyTags,
-                        shape = RoundedCornerShape(StudioRadius.sm),
-                        border = BorderStroke(StudioBorders.hairline, colors.border),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        modifier = Modifier.defaultMinSize(minHeight = 40.dp)
-                    ) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(13.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Tags", fontSize = 11.sp)
-                    }
+                OutlinedButton(
+                    onClick = onCopyTags,
+                    shape = RoundedCornerShape(StudioRadius.pill),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = copyButtonBg,
+                        contentColor = copyAccent
+                    ),
+                    border = BorderStroke(1.dp, copyButtonBorder),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 44.dp)
+                        .testTag("copy_tags_${item.id}")
+                ) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(strings.tagsCopyBtn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            item {
-                Button(
-                    onClick = onCopyAll,
-                    shape = RoundedCornerShape(StudioRadius.sm),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    modifier = Modifier.defaultMinSize(minHeight = 40.dp)
-                ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(13.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Copy All", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                }
+
+            Button(
+                onClick = onCopyAll,
+                shape = RoundedCornerShape(StudioRadius.pill),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = copyAccent,
+                    contentColor = Color.White
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 44.dp)
+                    .testTag("copy_all_${item.id}")
+            ) {
+                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(strings.copyAllBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
 
@@ -806,7 +881,7 @@ private fun TitleBankCardItem(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Use Title",
+                        text = strings.useTitleBtn,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -829,7 +904,7 @@ private fun TitleBankCardItem(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Undo Usage",
+                        text = strings.undoUsageBtn,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.warning
@@ -844,7 +919,7 @@ private fun TitleBankCardItem(
                     .testTag("toggle_components_${item.id}")
             ) {
                 Text(
-                    text = "Track Parts (${item.usedComponentCount}/4)",
+                    text = strings.trackPartsLabel(item.usedComponentCount),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.primary
@@ -852,24 +927,33 @@ private fun TitleBankCardItem(
                 Spacer(modifier = Modifier.width(4.dp))
                 Icon(
                     imageVector = if (showComponentTracker) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = if (showComponentTracker) "Hide individual tracking" else "Show individual tracking",
+                    contentDescription = if (showComponentTracker) {
+                        strings.hideIndividualTrackingDesc
+                    } else {
+                        strings.showIndividualTrackingDesc
+                    },
                     tint = colors.primary,
                     modifier = Modifier.size(18.dp)
                 )
             }
         }
 
-        // Historical or completed usage date summary
         if (item.isFullyUsed && item.completedUsedAt != null) {
             Spacer(modifier = Modifier.height(4.dp))
+            val completedStr = remember(item.completedUsedAt, strings.language) {
+                TitleDateFormatter.formatUsageDateTime(item.completedUsedAt, strings.language)
+            }
             Text(
-                text = "Completed Used: ${TitleDateFormatter.formatUsageDateTime(item.completedUsedAt)}",
+                text = strings.completedUsedDateLabel(completedStr),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.success,
                 fontWeight = FontWeight.Medium
             )
         } else if (usageStatus == TitleUsageStatus.UNUSED && item.latestHistoricalUsageAt != null) {
             Spacer(modifier = Modifier.height(4.dp))
+            val historyStr = remember(item.latestHistoricalUsageAt, strings.language) {
+                TitleDateFormatter.formatUsageDateTime(item.latestHistoricalUsageAt, strings.language)
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -881,7 +965,7 @@ private fun TitleBankCardItem(
                     modifier = Modifier.size(13.dp)
                 )
                 Text(
-                    text = "Previous usage history: ${TitleDateFormatter.formatUsageDateTime(item.latestHistoricalUsageAt)}",
+                    text = strings.previousUsageHistoryLabel(historyStr),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textMuted
                 )
@@ -903,35 +987,35 @@ private fun TitleBankCardItem(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "Individual Component Usage",
+                        text = strings.individualComponentUsageTitle,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = colors.textPrimary
                     )
 
                     ComponentUsageToggleRow(
-                        label = "Title Used",
+                        label = strings.compTitleUsed,
                         checked = item.isTitleUsed,
                         timestamp = item.titleUsedAt,
                         onCheckedChange = { onToggleComponent(TitleComponentType.TITLE, it) },
                         modifier = Modifier.testTag("comp_title_${item.id}")
                     )
                     ComponentUsageToggleRow(
-                        label = "Description Used",
+                        label = strings.compDescUsed,
                         checked = item.isDescriptionUsed,
                         timestamp = item.descriptionUsedAt,
                         onCheckedChange = { onToggleComponent(TitleComponentType.DESCRIPTION, it) },
                         modifier = Modifier.testTag("comp_desc_${item.id}")
                     )
                     ComponentUsageToggleRow(
-                        label = "Hashtags Used",
+                        label = strings.compHashtagsUsed,
                         checked = item.isHashtagsUsed,
                         timestamp = item.hashtagsUsedAt,
                         onCheckedChange = { onToggleComponent(TitleComponentType.HASHTAGS, it) },
                         modifier = Modifier.testTag("comp_hashtags_${item.id}")
                     )
                     ComponentUsageToggleRow(
-                        label = "SEO Tags Used",
+                        label = strings.compSeoTagsUsed,
                         checked = item.isSeoTagsUsed,
                         timestamp = item.seoTagsUsedAt,
                         onCheckedChange = { onToggleComponent(TitleComponentType.SEO_TAGS, it) },
@@ -952,7 +1036,7 @@ private fun TitleBankCardItem(
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 44.dp)
                             ) {
-                                Text("Mark All as Used", fontSize = 11.sp, color = colors.success)
+                                Text(strings.markAllAsUsedBtn, fontSize = 11.sp, color = colors.success)
                             }
                             OutlinedButton(
                                 onClick = onRequestUndoUsage,
@@ -962,7 +1046,7 @@ private fun TitleBankCardItem(
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 44.dp)
                             ) {
-                                Text("Reset Unused", fontSize = 11.sp, color = colors.warning)
+                                Text(strings.resetUnusedBtn, fontSize = 11.sp, color = colors.warning)
                             }
                         }
                     }
@@ -981,6 +1065,7 @@ private fun ComponentUsageToggleRow(
     modifier: Modifier = Modifier
 ) {
     val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1010,11 +1095,14 @@ private fun ComponentUsageToggleRow(
                     color = if (checked) colors.textPrimary else colors.textSecondary
                 )
                 if (timestamp != null && timestamp > 0L) {
+                    val formattedTime = remember(timestamp, strings.language) {
+                        TitleDateFormatter.formatUsageDateTime(timestamp, strings.language)
+                    }
                     Text(
                         text = if (checked) {
-                            "Used: ${TitleDateFormatter.formatUsageDateTime(timestamp)}"
+                            strings.componentUsedTimestampLabel(formattedTime)
                         } else {
-                            "Last used: ${TitleDateFormatter.formatUsageDateTime(timestamp)}"
+                            strings.componentLastUsedTimestampLabel(formattedTime)
                         },
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
