@@ -240,6 +240,19 @@ object EnglishStrings : StudioStrings {
     override val clipLabelHashtags: String = "Hashtags"
     override val clipLabelSeoTags: String = "SEO Tags"
     override val clipLabelFullPackage: String = "Full Title Package"
+    override val showMoreLabel: String = "Show More"
+    override val showLessLabel: String = "Show Less"
+    override val readFullDescriptionLabel: String = "Read Full Description"
+    override val fullDescriptionViewerTitle: String = "Full Title & Description"
+    override val closeLabel: String = "Close"
+    override val copyDescriptionFullBtn: String = "Copy Description"
+    override val collapseFiltersLabel: String = "Hide Filters"
+    override val expandFiltersLabel: String = "Show Filters"
+    override val collapseFiltersDesc: String = "Collapse search, summary, and filters"
+    override val expandFiltersDesc: String = "Expand search, summary, and filters"
+    override val viewFullPackageDesc: String = "View full description"
+    override fun collapsedFilterSummary(shownCount: Int, platformLabel: String): String =
+        "$shownCount shown • $platformLabel"
 
     // Title Bank Dialogs & Custom Platform Management
     override val saveTitleDescDialogTitle: String = "Save Title & Description"

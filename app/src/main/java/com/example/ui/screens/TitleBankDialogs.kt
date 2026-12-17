@@ -6,35 +6,50 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,18 +57,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.CustomPlatformEntity
 import com.example.data.local.entity.TitleBankEntity
+import com.example.data.local.entity.TitleUsageStatus
 import com.example.data.repository.CreatorRepository
+import com.example.ui.components.StudioBadge
 import com.example.ui.components.StudioFilterChip
 import com.example.ui.components.studioTextFieldColors
 import com.example.ui.theme.StudioBorders
 import com.example.ui.theme.StudioRadius
 import com.example.ui.theme.StudioSpacing
 import com.example.ui.theme.StudioTheme
+import com.example.util.TitleDateFormatter
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -746,3 +767,255 @@ fun ManagePlatformsDialog(
         )
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun FullTitleDescriptionViewerSheet(
+    item: TitleBankEntity,
+    onCopyDescription: () -> Unit,
+    onCopyAll: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = StudioTheme.colors
+    val strings = StudioTheme.strings
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scrollState = rememberScrollState()
+    val savedDateText = remember(item.createdAt, strings.language) {
+        TitleDateFormatter.formatSavedDateTime(item.createdAt, strings.language)
+    }
+    val platformBadgeColor = if (colors.isDark) colors.violet else Color(0xFF7C3AED)
+    val usageBadgeColor = when (item.usageStatus) {
+        TitleUsageStatus.USED -> colors.success
+        TitleUsageStatus.PARTIALLY_USED -> colors.warning
+        TitleUsageStatus.UNUSED -> colors.textSecondary
+    }
+    val copyAccent = if (colors.isDark) colors.violet else Color(0xFF6D28D9)
+    val hashtagColor = if (colors.isDark) Color(0xFFF472B6) else Color(0xFFDB2777)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.surfaceElevated,
+        modifier = Modifier.testTag("full_description_viewer")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = StudioSpacing.lg)
+                .padding(bottom = StudioSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(StudioSpacing.sm)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = strings.fullDescriptionViewerTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary
+                )
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("viewer_close_icon")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = strings.closeLabel,
+                        tint = colors.textSecondary
+                    )
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                StudioBadge(text = item.platform, color = platformBadgeColor)
+                StudioBadge(text = strings.statusBadgeLabel(item.status), color = colors.secondary)
+                StudioBadge(
+                    text = strings.titleUsageBadge(item.usageStatus, item.usedComponentCount),
+                    color = usageBadgeColor,
+                    leadingIcon = if (item.usageStatus == TitleUsageStatus.USED) Icons.Rounded.CheckCircle else null
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .heightIn(max = 440.dp)
+                    .verticalScroll(scrollState)
+                    .testTag("viewer_scroll_content"),
+                verticalArrangement = Arrangement.spacedBy(StudioSpacing.sm)
+            ) {
+                SelectionContainer {
+                    Column(verticalArrangement = Arrangement.spacedBy(StudioSpacing.sm)) {
+                        Text(
+                            text = item.videoTitle,
+                            fontFamily = FontFamily.Default,
+                            fontSize = 18.sp,
+                            lineHeight = 25.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                            modifier = Modifier.testTag("viewer_video_title")
+                        )
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CalendarToday,
+                                contentDescription = null,
+                                tint = colors.textMuted,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = strings.savedDateLabel(savedDateText),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted
+                            )
+                        }
+
+                        if (item.alternativeTitles.isNotBlank()) {
+                            Text(
+                                text = "${strings.altPrefixLabel} ${item.alternativeTitles.replace("\n", " • ")}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.cyan,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+
+                        if (item.description.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(StudioRadius.md),
+                                color = if (colors.isDark) colors.surface else Color.White,
+                                border = BorderStroke(1.dp, if (colors.isDark) colors.border else Color(0xFFCBD5E1)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = item.description,
+                                    fontFamily = FontFamily.Default,
+                                    fontSize = 14.sp,
+                                    lineHeight = 21.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = if (colors.isDark) colors.textPrimary else Color(0xFF1E293B),
+                                    modifier = Modifier
+                                        .padding(14.dp)
+                                        .testTag("viewer_full_description_text")
+                                )
+                            }
+                        }
+
+                        if (item.hashtags.isNotBlank()) {
+                            Text(
+                                text = item.hashtags,
+                                fontSize = 13.5.sp,
+                                lineHeight = 19.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = hashtagColor,
+                                modifier = Modifier.testTag("viewer_full_hashtags_text")
+                            )
+                        }
+
+                        if (item.seoTags.isNotBlank()) {
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tag,
+                                    contentDescription = null,
+                                    tint = colors.textMuted,
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .size(14.dp)
+                                )
+                                Text(
+                                    text = item.seoTags,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary,
+                                    modifier = Modifier.testTag("viewer_full_seotags_text")
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = colors.borderSubtle, thickness = StudioBorders.hairline)
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onCopyDescription,
+                    shape = RoundedCornerShape(StudioRadius.pill),
+                    border = BorderStroke(1.dp, copyAccent.copy(alpha = 0.5f)),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("viewer_copy_desc")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = null,
+                        tint = copyAccent,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = strings.copyDescriptionFullBtn,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = copyAccent
+                    )
+                }
+
+                Button(
+                    onClick = onCopyAll,
+                    shape = RoundedCornerShape(StudioRadius.pill),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = copyAccent,
+                        contentColor = Color.White
+                    ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("viewer_copy_all")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = strings.copyAllBtn,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("viewer_close_button")
+                ) {
+                    Text(
+                        text = strings.closeLabel,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textSecondary
+                    )
+                }
+            }
+        }
+    }
+}
+

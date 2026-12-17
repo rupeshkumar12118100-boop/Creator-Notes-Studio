@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.AppDatabase
 import com.example.data.local.entity.TitleBankEntity
@@ -195,4 +196,197 @@ class TitleBankUiTest {
         composeRule.onNodeWithText("Weekly Content Creation Activity").assertIsDisplayed()
         composeRule.onNodeWithText("Platform-wise Title Usage").assertIsDisplayed()
     }
+
+    @Test
+    fun `collapsible top interface toggles cleanly and persists across ViewModel instances`() {
+        app.getSharedPreferences("creator_studio_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .remove("title_bank_top_collapsed")
+            .apply()
+        viewModel = CreatorViewModel(app)
+
+        runBlocking(Dispatchers.IO) {
+            viewModel.repository.insertTitle(
+                TitleBankEntity(
+                    videoTitle = "Short Title Test",
+                    description = "Short description.",
+                    platform = "BharatTube",
+                    status = "Ready"
+                )
+            )
+        }
+
+        composeRule.setContent {
+            CreatorStudioTheme(darkTheme = false, language = AppLanguage.ENGLISH) {
+                TitleBankScreen(viewModel = viewModel)
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 8000) {
+            composeRule.onAllNodesWithText("Short Title Test").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Default state shows complete top panel
+        composeRule.onNodeWithTag("title_bank_top_panel").assertIsDisplayed()
+        composeRule.onNodeWithText("Hide Filters").assertIsDisplayed()
+
+        // Collapse top panel
+        composeRule.onNodeWithTag("title_bank_collapse_toggle").performClick()
+        composeRule.waitForIdle()
+        assertTrue(viewModel.titleBankTopCollapsed.value)
+        composeRule.onNodeWithTag("title_bank_top_panel").assertDoesNotExist()
+        composeRule.onNodeWithText("Show Filters").assertIsDisplayed()
+
+        // Verify persistence in a fresh ViewModel
+        val reloadedVm = CreatorViewModel(app)
+        assertTrue(reloadedVm.titleBankTopCollapsed.value)
+
+        // Expand top panel again
+        composeRule.onNodeWithTag("title_bank_collapse_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("title_bank_top_panel").assertIsDisplayed()
+        composeRule.onNodeWithText("Hide Filters").assertIsDisplayed()
+    }
+
+    @Test
+    fun `long mixed description collapses preview, copies full text while collapsed, expands inline, and opens full viewer`() {
+        val longHindiTitle = "🔥 भारत ट्यूब और YouTube Creators के लिए 2026 का सबसे बड़ा SEO और Monetization Masterclass | Complete Guide हिंदी में 🚀"
+        val longMixedDesc = buildString {
+            appendLine("Line 1: 🔥 भारत ट्यूब पर चैनल ग्रोथ और Monetization का पूरा रोडमैप यहाँ जानें।")
+            appendLine("Line 2: In this detailed creator guide, we break down retention hooks, thumbnail CTR psychology, and Hinglish scripting.")
+            appendLine("Line 3: 00:00 Intro & Hook Formula")
+            appendLine("Line 4: 02:30 High CTR Title Strategy")
+            appendLine("Line 5: 05:15 Description SEO & Keyword Placement for BharatTube & YouTube")
+            appendLine("Line 6: Complete untouched paragraph 6 with special symbols #1 & 100% original text!")
+        }.trim()
+        val manyHashtags = "#CreatorIndia #BharatTube #YouTubeSEO #HindiCreator #Monetization2026 #ShortsGrowth #VideoMarketing #DigitalCreator"
+        val seoTags = "bharattube monetization, hindi creator guide, youtube seo 2026, ctr title tips, hinglish creator workflow"
+
+        val longId = runBlocking(Dispatchers.IO) {
+            viewModel.repository.insertTitle(
+                TitleBankEntity(
+                    videoTitle = longHindiTitle,
+                    description = longMixedDesc,
+                    hashtags = manyHashtags,
+                    seoTags = seoTags,
+                    platform = "BharatTube",
+                    status = "Ready"
+                )
+            )
+        }
+
+        lateinit var hostContext: Context
+        composeRule.setContent {
+            hostContext = LocalContext.current
+            CreatorStudioTheme(darkTheme = false, language = AppLanguage.ENGLISH) {
+                TitleBankScreen(viewModel = viewModel)
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 8000) {
+            composeRule.onAllNodesWithTag("title_card_$longId").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        // Bold Hindi title + Show More + Read Full Description are visible
+        composeRule.onNodeWithTag("title_card_heading_$longId", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("toggle_desc_expand_$longId").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Show More").assertIsDisplayed()
+        composeRule.onNodeWithText("Read Full Description").assertIsDisplayed()
+
+        // Copy full description, SEO tags, and Copy All while card is still collapsed
+        val clipboard = hostContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        composeRule.onNodeWithTag("copy_desc_$longId").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(longMixedDesc, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+
+        composeRule.onNodeWithTag("copy_tags_$longId").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(seoTags, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+
+        composeRule.onNodeWithTag("copy_all_$longId").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val copiedAll = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+        assertTrue(copiedAll.contains(longHindiTitle))
+        assertTrue(copiedAll.contains(longMixedDesc))
+        assertTrue(copiedAll.contains(manyHashtags))
+        assertTrue(copiedAll.contains(seoTags))
+
+        // Toggle inline Show More -> Show Less
+        composeRule.onNodeWithTag("toggle_desc_expand_$longId").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Show Less").assertIsDisplayed()
+
+        // Open Full Description Viewer & verify untruncated content + copy + close
+        composeRule.onNodeWithTag("read_full_desc_$longId").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("full_description_viewer").assertIsDisplayed()
+        composeRule.onNodeWithTag("viewer_full_description_text", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Full Title & Description").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("viewer_copy_desc").performClick()
+        composeRule.waitForIdle()
+        assertEquals(longMixedDesc, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+
+        composeRule.onNodeWithTag("viewer_close_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("full_description_viewer").assertDoesNotExist()
+    }
+
+    @Test
+    fun `hindi localization renders all new title bank controls and handles large virtualized list`() {
+        app.getSharedPreferences("creator_studio_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("title_bank_top_collapsed", false)
+            .apply()
+        viewModel = CreatorViewModel(app)
+
+        val longDesc = "यह एक बहुत लंबा हिंदी विवरण है जिसमें क्रिएटर्स के लिए महत्वपूर्ण जानकारी, टाइमस्टैम्प और SEO कीवर्ड शामिल हैं ताकि वीडियो अधिक लोगों तक पहुँचे और व्यूज़ बढ़ें।"
+        val insertedIds = runBlocking(Dispatchers.IO) {
+            (1..120).map { idx ->
+                viewModel.repository.insertTitle(
+                    TitleBankEntity(
+                        videoTitle = "क्रिएटर वीडियो शीर्षक #$idx",
+                        description = if (idx == 120) longDesc else "संक्षिप्त विवरण $idx",
+                        hashtags = "#Creator$idx #Hindi",
+                        seoTags = "tag$idx, creator",
+                        platform = if (idx % 2 == 0) "AtoPlay" else "BharatTube",
+                        status = "Ready",
+                        createdAt = 1_700_000_000_000L + idx * 1000L,
+                        updatedAt = 1_700_000_000_000L + idx * 1000L
+                    )
+                )
+            }
+        }
+        val firstId = insertedIds.first()
+        val topId = insertedIds.last()
+
+        composeRule.setContent {
+            CreatorStudioTheme(darkTheme = true, language = AppLanguage.HINDI) {
+                TitleBankScreen(viewModel = viewModel)
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 8000) {
+            composeRule.onAllNodesWithTag("title_card_$topId").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        // Hindi labels on collapsible bar and long description controls
+        composeRule.onNodeWithText("फ़िल्टर छुपाएं").assertIsDisplayed()
+        composeRule.onNodeWithText("और देखें").assertIsDisplayed()
+        composeRule.onNodeWithText("पूरा विवरण पढ़ें").assertIsDisplayed()
+
+        // Collapse bar in Hindi
+        composeRule.onNodeWithTag("title_bank_collapse_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("फ़िल्टर दिखाएं").assertIsDisplayed()
+
+        // Scroll virtualized LazyColumn to the earliest card smoothly
+        composeRule.onNodeWithTag("title_bank_list").performScrollToNode(
+            androidx.compose.ui.test.hasTestTag("title_card_$firstId")
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("title_card_$firstId").assertIsDisplayed()
+    }
 }
+

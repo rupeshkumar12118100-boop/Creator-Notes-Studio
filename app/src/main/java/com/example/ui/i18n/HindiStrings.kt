@@ -240,6 +240,19 @@ object HindiStrings : StudioStrings {
     override val clipLabelHashtags: String = "हैशटैग"
     override val clipLabelSeoTags: String = "SEO टैग"
     override val clipLabelFullPackage: String = "पूरा शीर्षक पैकेज"
+    override val showMoreLabel: String = "और देखें"
+    override val showLessLabel: String = "कम दिखाएं"
+    override val readFullDescriptionLabel: String = "पूरा विवरण पढ़ें"
+    override val fullDescriptionViewerTitle: String = "पूरा शीर्षक और विवरण"
+    override val closeLabel: String = "बंद करें"
+    override val copyDescriptionFullBtn: String = "विवरण कॉपी करें"
+    override val collapseFiltersLabel: String = "फ़िल्टर छुपाएं"
+    override val expandFiltersLabel: String = "फ़िल्टर दिखाएं"
+    override val collapseFiltersDesc: String = "खोज, सारांश और फ़िल्टर छुपाएं"
+    override val expandFiltersDesc: String = "खोज, सारांश और फ़िल्टर दिखाएं"
+    override val viewFullPackageDesc: String = "पूरा विवरण देखें"
+    override fun collapsedFilterSummary(shownCount: Int, platformLabel: String): String =
+        "$shownCount परिणाम • $platformLabel"
 
     // Title Bank Dialogs & Custom Platform Management
     override val saveTitleDescDialogTitle: String = "शीर्षक और विवरण सहेजें"

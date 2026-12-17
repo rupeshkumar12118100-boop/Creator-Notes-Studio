@@ -5,9 +5,17 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -26,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -39,6 +48,7 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -61,9 +71,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,7 +93,6 @@ import com.example.ui.components.StudioEmptyState
 import com.example.ui.components.StudioFilterChip
 import com.example.ui.components.StudioSearchField
 import com.example.ui.theme.JetBrainsMonoFamily
-import com.example.ui.theme.PlusJakartaSansFamily
 import com.example.ui.theme.StudioBorders
 import com.example.ui.theme.StudioRadius
 import com.example.ui.theme.StudioSpacing
@@ -100,16 +114,19 @@ fun TitleBankScreen(
     val allTitles by viewModel.allTitles.collectAsState()
     val customPlatforms by viewModel.allCustomPlatforms.collectAsState()
     val pendingFilter by viewModel.pendingFilterRequest.collectAsState()
+    val isTopCollapsed by viewModel.titleBankTopCollapsed.collectAsState()
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedPlatform by remember { mutableStateOf("All") }
     var selectedUsageFilter by remember { mutableStateOf<TitleUsageStatus?>(null) }
+    var expandedDescriptionIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
 
     var itemToEdit by remember { mutableStateOf<TitleBankEntity?>(null) }
     var isAdding by remember { mutableStateOf(showAddDialogInitially) }
     var itemToDelete by remember { mutableStateOf<TitleBankEntity?>(null) }
     var itemToConfirmUse by remember { mutableStateOf<TitleBankEntity?>(null) }
     var itemToConfirmUndo by remember { mutableStateOf<TitleBankEntity?>(null) }
+    var itemForFullViewer by remember { mutableStateOf<TitleBankEntity?>(null) }
     var showManagePlatformsDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(showAddDialogInitially) {
@@ -207,168 +224,293 @@ fun TitleBankScreen(
         Toast.makeText(context, "$label ${strings.copiedToastSuffix}", Toast.LENGTH_SHORT).show()
     }
 
+    fun buildFullPackageText(item: TitleBankEntity): String = """
+        ${strings.clipLabelTitle}: ${item.videoTitle}
+        
+        ${strings.clipLabelDescription}:
+        ${item.description}
+        
+        ${strings.clipLabelHashtags}: ${item.hashtags}
+        ${strings.clipLabelSeoTags}: ${item.seoTags}
+    """.trimIndent()
+
+    val activePlatformDisplay = if (selectedPlatform == "All") strings.allLabel else selectedPlatform
+    val hasActiveFilter = searchQuery.isNotBlank() ||
+        selectedPlatform != "All" ||
+        selectedUsageFilter != null
+
+    val headerSwipeModifier = Modifier.pointerInput(isTopCollapsed) {
+        var accumulatedDrag = 0f
+        detectVerticalDragGestures(
+            onDragStart = { accumulatedDrag = 0f },
+            onVerticalDrag = { _, dragAmount ->
+                accumulatedDrag += dragAmount
+                if (accumulatedDrag < -28f && !isTopCollapsed) {
+                    viewModel.setTitleBankTopCollapsed(true)
+                    accumulatedDrag = 0f
+                } else if (accumulatedDrag > 28f && isTopCollapsed) {
+                    viewModel.setTitleBankTopCollapsed(false)
+                    accumulatedDrag = 0f
+                }
+            }
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .testTag("title_bank_screen")
     ) {
-        StudioSearchField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            placeholder = strings.titlesSearchPlaceholder,
-            modifier = Modifier.padding(horizontal = StudioSpacing.lg, vertical = StudioSpacing.sm)
-        )
-
-        // Title Bank Summary Cards Strip
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = StudioSpacing.lg, vertical = StudioSpacing.xs),
-            horizontalArrangement = Arrangement.spacedBy(StudioSpacing.sm),
-            modifier = Modifier.testTag("title_summary_strip")
+        // Persistent Compact Control Strip to collapse / expand top Search + Summary + Filters
+        Surface(
+            color = colors.surface,
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(headerSwipeModifier)
+                .testTag("title_bank_collapse_bar")
         ) {
-            item {
-                TitleSummaryMiniCard(
-                    label = strings.summaryTotalPackages,
-                    count = totalCount,
-                    accent = colors.primary,
-                    selected = selectedUsageFilter == null,
-                    onClick = { selectedUsageFilter = null },
-                    modifier = Modifier.testTag("summary_total_packages")
-                )
-            }
-            item {
-                TitleSummaryMiniCard(
-                    label = strings.summaryUnused,
-                    count = unusedTotal,
-                    accent = colors.cyan,
-                    selected = selectedUsageFilter == TitleUsageStatus.UNUSED,
-                    onClick = {
-                        selectedUsageFilter =
-                            if (selectedUsageFilter == TitleUsageStatus.UNUSED) null else TitleUsageStatus.UNUSED
-                    },
-                    modifier = Modifier.testTag("summary_unused_packages")
-                )
-            }
-            item {
-                TitleSummaryMiniCard(
-                    label = strings.summaryPartiallyUsed,
-                    count = partialTotal,
-                    accent = colors.warning,
-                    selected = selectedUsageFilter == TitleUsageStatus.PARTIALLY_USED,
-                    onClick = {
-                        selectedUsageFilter =
-                            if (selectedUsageFilter == TitleUsageStatus.PARTIALLY_USED) null else TitleUsageStatus.PARTIALLY_USED
-                    },
-                    modifier = Modifier.testTag("summary_partial_packages")
-                )
-            }
-            item {
-                TitleSummaryMiniCard(
-                    label = strings.summaryFullyUsed,
-                    count = usedTotal,
-                    accent = colors.success,
-                    selected = selectedUsageFilter == TitleUsageStatus.USED,
-                    onClick = {
-                        selectedUsageFilter =
-                            if (selectedUsageFilter == TitleUsageStatus.USED) null else TitleUsageStatus.USED
-                    },
-                    modifier = Modifier.testTag("summary_used_packages")
-                )
-            }
-        }
-
-        // Exact Platform Filter Order: All -> BharatTube -> AtoPlay -> Soraivy -> Bideo -> [Custom...] -> Customize
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = StudioSpacing.lg, vertical = StudioSpacing.xs),
-            horizontalArrangement = Arrangement.spacedBy(StudioSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.testTag("platform_filter_row")
-        ) {
-            items(orderedPlatformsBeforeCustomize, key = { "plat_$it" }) { platform ->
-                StudioFilterChip(
-                    selected = selectedPlatform.equals(platform, ignoreCase = true),
-                    onClick = { selectedPlatform = platform },
-                    label = if (platform == "All") strings.allLabel else platform,
-                    selectedTint = colors.primary,
-                    modifier = Modifier.testTag("platform_chip_$platform")
-                )
-            }
-            item(key = "customize_platforms_chip") {
-                OutlinedButton(
-                    onClick = { showManagePlatformsDialog = true },
-                    shape = RoundedCornerShape(StudioRadius.sm),
-                    border = BorderStroke(StudioBorders.hairline, colors.primary.copy(alpha = 0.55f)),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            Column {
+                Row(
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 40.dp)
-                        .testTag("customize_platforms_button")
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clickable { viewModel.toggleTitleBankTopCollapsed() }
+                        .padding(horizontal = StudioSpacing.lg, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = strings.customizePlatformsDesc,
-                        tint = colors.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = strings.customizeChipLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.primary
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = strings.collapsedFilterSummary(filteredList.size, activePlatformDisplay),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (hasActiveFilter) {
+                            selectedUsageFilter?.let { status ->
+                                StudioBadge(
+                                    text = strings.titleUsageLabel(status),
+                                    color = colors.primary
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable { viewModel.toggleTitleBankTopCollapsed() }
+                            .semantics {
+                                contentDescription = if (isTopCollapsed) {
+                                    strings.expandFiltersDesc
+                                } else {
+                                    strings.collapseFiltersDesc
+                                }
+                            }
+                            .padding(horizontal = 6.dp)
+                            .testTag("title_bank_collapse_toggle")
+                    ) {
+                        Text(
+                            text = if (isTopCollapsed) strings.expandFiltersLabel else strings.collapseFiltersLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.primary
+                        )
+                        Icon(
+                            imageVector = if (isTopCollapsed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
+                            contentDescription = if (isTopCollapsed) {
+                                strings.expandFiltersDesc
+                            } else {
+                                strings.collapseFiltersDesc
+                            },
+                            tint = colors.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
-            }
-            items(legacyOrRetainedPlatforms, key = { "legacy_plat_$it" }) { platform ->
-                StudioFilterChip(
-                    selected = selectedPlatform.equals(platform, ignoreCase = true),
-                    onClick = { selectedPlatform = platform },
-                    label = platform,
-                    selectedTint = colors.violet,
-                    modifier = Modifier.testTag("platform_chip_$platform")
-                )
+                HorizontalDivider(color = colors.borderSubtle, thickness = StudioBorders.hairline)
             }
         }
 
-        // Usage Status Filters with live counts
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = StudioSpacing.lg, vertical = StudioSpacing.xs),
-            horizontalArrangement = Arrangement.spacedBy(StudioSpacing.sm),
-            modifier = Modifier.testTag("usage_filter_row")
+        AnimatedVisibility(
+            visible = !isTopCollapsed,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
         ) {
-            item {
-                StudioFilterChip(
-                    selected = selectedUsageFilter == null,
-                    onClick = { selectedUsageFilter = null },
-                    label = strings.allCountLabel(scopeAllCount),
-                    selectedTint = colors.primary,
-                    modifier = Modifier.testTag("usage_filter_all")
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(headerSwipeModifier)
+                    .testTag("title_bank_top_panel")
+            ) {
+                StudioSearchField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = strings.titlesSearchPlaceholder,
+                    modifier = Modifier.padding(horizontal = StudioSpacing.lg, vertical = StudioSpacing.xs)
                 )
-            }
-            item {
-                StudioFilterChip(
-                    selected = selectedUsageFilter == TitleUsageStatus.UNUSED,
-                    onClick = { selectedUsageFilter = TitleUsageStatus.UNUSED },
-                    label = strings.unusedCountLabel(scopeUnusedCount),
-                    selectedTint = colors.cyan,
-                    modifier = Modifier.testTag("usage_filter_unused")
-                )
-            }
-            item {
-                StudioFilterChip(
-                    selected = selectedUsageFilter == TitleUsageStatus.PARTIALLY_USED,
-                    onClick = { selectedUsageFilter = TitleUsageStatus.PARTIALLY_USED },
-                    label = strings.partialCountLabel(scopePartialCount),
-                    selectedTint = colors.warning,
-                    modifier = Modifier.testTag("usage_filter_partial")
-                )
-            }
-            item {
-                StudioFilterChip(
-                    selected = selectedUsageFilter == TitleUsageStatus.USED,
-                    onClick = { selectedUsageFilter = TitleUsageStatus.USED },
-                    label = strings.usedCountLabel(scopeUsedCount),
-                    selectedTint = colors.success,
-                    modifier = Modifier.testTag("usage_filter_used")
-                )
+
+                // Title Bank Summary Cards Strip
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = StudioSpacing.lg, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(StudioSpacing.sm),
+                    modifier = Modifier.testTag("title_summary_strip")
+                ) {
+                    item {
+                        TitleSummaryMiniCard(
+                            label = strings.summaryTotalPackages,
+                            count = totalCount,
+                            accent = colors.primary,
+                            selected = selectedUsageFilter == null,
+                            onClick = { selectedUsageFilter = null },
+                            modifier = Modifier.testTag("summary_total_packages")
+                        )
+                    }
+                    item {
+                        TitleSummaryMiniCard(
+                            label = strings.summaryUnused,
+                            count = unusedTotal,
+                            accent = colors.cyan,
+                            selected = selectedUsageFilter == TitleUsageStatus.UNUSED,
+                            onClick = {
+                                selectedUsageFilter =
+                                    if (selectedUsageFilter == TitleUsageStatus.UNUSED) null else TitleUsageStatus.UNUSED
+                            },
+                            modifier = Modifier.testTag("summary_unused_packages")
+                        )
+                    }
+                    item {
+                        TitleSummaryMiniCard(
+                            label = strings.summaryPartiallyUsed,
+                            count = partialTotal,
+                            accent = colors.warning,
+                            selected = selectedUsageFilter == TitleUsageStatus.PARTIALLY_USED,
+                            onClick = {
+                                selectedUsageFilter =
+                                    if (selectedUsageFilter == TitleUsageStatus.PARTIALLY_USED) null else TitleUsageStatus.PARTIALLY_USED
+                            },
+                            modifier = Modifier.testTag("summary_partial_packages")
+                        )
+                    }
+                    item {
+                        TitleSummaryMiniCard(
+                            label = strings.summaryFullyUsed,
+                            count = usedTotal,
+                            accent = colors.success,
+                            selected = selectedUsageFilter == TitleUsageStatus.USED,
+                            onClick = {
+                                selectedUsageFilter =
+                                    if (selectedUsageFilter == TitleUsageStatus.USED) null else TitleUsageStatus.USED
+                            },
+                            modifier = Modifier.testTag("summary_used_packages")
+                        )
+                    }
+                }
+
+                // Exact Platform Filter Order: All -> BharatTube -> AtoPlay -> Soraivy -> Bideo -> [Custom...] -> Customize
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = StudioSpacing.lg, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(StudioSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.testTag("platform_filter_row")
+                ) {
+                    items(orderedPlatformsBeforeCustomize, key = { "plat_$it" }) { platform ->
+                        StudioFilterChip(
+                            selected = selectedPlatform.equals(platform, ignoreCase = true),
+                            onClick = { selectedPlatform = platform },
+                            label = if (platform == "All") strings.allLabel else platform,
+                            selectedTint = colors.primary,
+                            modifier = Modifier.testTag("platform_chip_$platform")
+                        )
+                    }
+                    item(key = "customize_platforms_chip") {
+                        OutlinedButton(
+                            onClick = { showManagePlatformsDialog = true },
+                            shape = RoundedCornerShape(StudioRadius.sm),
+                            border = BorderStroke(StudioBorders.hairline, colors.primary.copy(alpha = 0.55f)),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("customize_platforms_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = strings.customizePlatformsDesc,
+                                tint = colors.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = strings.customizeChipLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.primary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    items(legacyOrRetainedPlatforms, key = { "legacy_plat_$it" }) { platform ->
+                        StudioFilterChip(
+                            selected = selectedPlatform.equals(platform, ignoreCase = true),
+                            onClick = { selectedPlatform = platform },
+                            label = platform,
+                            selectedTint = colors.violet,
+                            modifier = Modifier.testTag("platform_chip_$platform")
+                        )
+                    }
+                }
+
+                // Usage Status Filters with live counts
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = StudioSpacing.lg, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(StudioSpacing.sm),
+                    modifier = Modifier.testTag("usage_filter_row")
+                ) {
+                    item {
+                        StudioFilterChip(
+                            selected = selectedUsageFilter == null,
+                            onClick = { selectedUsageFilter = null },
+                            label = strings.allCountLabel(scopeAllCount),
+                            selectedTint = colors.primary,
+                            modifier = Modifier.testTag("usage_filter_all")
+                        )
+                    }
+                    item {
+                        StudioFilterChip(
+                            selected = selectedUsageFilter == TitleUsageStatus.UNUSED,
+                            onClick = { selectedUsageFilter = TitleUsageStatus.UNUSED },
+                            label = strings.unusedCountLabel(scopeUnusedCount),
+                            selectedTint = colors.cyan,
+                            modifier = Modifier.testTag("usage_filter_unused")
+                        )
+                    }
+                    item {
+                        StudioFilterChip(
+                            selected = selectedUsageFilter == TitleUsageStatus.PARTIALLY_USED,
+                            onClick = { selectedUsageFilter = TitleUsageStatus.PARTIALLY_USED },
+                            label = strings.partialCountLabel(scopePartialCount),
+                            selectedTint = colors.warning,
+                            modifier = Modifier.testTag("usage_filter_partial")
+                        )
+                    }
+                    item {
+                        StudioFilterChip(
+                            selected = selectedUsageFilter == TitleUsageStatus.USED,
+                            onClick = { selectedUsageFilter = TitleUsageStatus.USED },
+                            label = strings.usedCountLabel(scopeUsedCount),
+                            selectedTint = colors.success,
+                            modifier = Modifier.testTag("usage_filter_used")
+                        )
+                    }
+                }
             }
         }
 
@@ -394,13 +536,30 @@ fun TitleBankScreen(
             )
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(StudioSpacing.lg),
-                verticalArrangement = Arrangement.spacedBy(StudioSpacing.md)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("title_bank_list"),
+                contentPadding = PaddingValues(
+                    start = StudioSpacing.lg,
+                    end = StudioSpacing.lg,
+                    top = StudioSpacing.sm,
+                    bottom = 96.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(filteredList, key = { it.id }) { item ->
+                    val isDescExpanded = expandedDescriptionIds.contains(item.id)
                     TitleBankCardItem(
                         item = item,
+                        isDescriptionExpanded = isDescExpanded,
+                        onToggleDescriptionExpand = {
+                            expandedDescriptionIds = if (isDescExpanded) {
+                                expandedDescriptionIds - item.id
+                            } else {
+                                expandedDescriptionIds + item.id
+                            }
+                        },
+                        onOpenFullViewer = { itemForFullViewer = item },
                         onEdit = { itemToEdit = item },
                         onDelete = { itemToDelete = item },
                         onRequestUseTitle = { itemToConfirmUse = item },
@@ -413,16 +572,7 @@ fun TitleBankScreen(
                         onCopyHashtags = { copyToClipboard(strings.clipLabelHashtags, item.hashtags) },
                         onCopyTags = { copyToClipboard(strings.clipLabelSeoTags, item.seoTags) },
                         onCopyAll = {
-                            val fullPackage = """
-                                ${strings.clipLabelTitle}: ${item.videoTitle}
-                                
-                                ${strings.clipLabelDescription}:
-                                ${item.description}
-                                
-                                ${strings.clipLabelHashtags}: ${item.hashtags}
-                                ${strings.clipLabelSeoTags}: ${item.seoTags}
-                            """.trimIndent()
-                            copyToClipboard(strings.clipLabelFullPackage, fullPackage)
+                            copyToClipboard(strings.clipLabelFullPackage, buildFullPackageText(item))
                         }
                     )
                 }
@@ -523,6 +673,15 @@ fun TitleBankScreen(
             }
         )
     }
+
+    itemForFullViewer?.let { item ->
+        FullTitleDescriptionViewerSheet(
+            item = item,
+            onCopyDescription = { copyToClipboard(strings.clipLabelDescription, item.description) },
+            onCopyAll = { copyToClipboard(strings.clipLabelFullPackage, buildFullPackageText(item)) },
+            onDismiss = { itemForFullViewer = null }
+        )
+    }
 }
 
 @Composable
@@ -543,16 +702,16 @@ private fun TitleSummaryMiniCard(
             width = if (selected) StudioBorders.medium else StudioBorders.hairline,
             color = if (selected) accent.copy(alpha = 0.7f) else colors.border
         ),
-        modifier = modifier.defaultMinSize(minWidth = 104.dp, minHeight = 48.dp)
+        modifier = modifier.defaultMinSize(minWidth = 84.dp, minHeight = 48.dp)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
             Text(
                 text = count.toString(),
                 fontFamily = JetBrainsMonoFamily,
-                fontSize = 18.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = accent
             )
@@ -572,6 +731,9 @@ private fun TitleSummaryMiniCard(
 @Composable
 private fun TitleBankCardItem(
     item: TitleBankEntity,
+    isDescriptionExpanded: Boolean,
+    onToggleDescriptionExpand: () -> Unit,
+    onOpenFullViewer: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onRequestUseTitle: () -> Unit,
@@ -586,6 +748,12 @@ private fun TitleBankCardItem(
     val colors = StudioTheme.colors
     val strings = StudioTheme.strings
     var showComponentTracker by remember(item.id) { mutableStateOf(false) }
+    var hasDescriptionOverflow by remember(item.id, item.description) { mutableStateOf(false) }
+
+    val isLongDescription = remember(item.description) {
+        item.description.length > 140 || item.description.count { it == '\n' } >= 3
+    }
+    val showDescriptionControls = hasDescriptionOverflow || isLongDescription || isDescriptionExpanded
 
     val usageStatus = item.usageStatus
     val usageBadgeColor = when (usageStatus) {
@@ -597,16 +765,16 @@ private fun TitleBankCardItem(
         TitleDateFormatter.formatSavedDateTime(item.createdAt, strings.language)
     }
 
-    // Restored classic Title Bank semantic accents
+    // Semantic accents aligned with light & dark Studio themes
     val platformBadgeColor = if (colors.isDark) colors.violet else Color(0xFF7C3AED)
     val statusBadgeColor = if (item.status.equals("Ready", true)) {
         if (colors.isDark) colors.secondary else Color(0xFF2563EB)
     } else {
         colors.textSecondary
     }
-    val descriptionBg = if (colors.isDark) colors.surface else Color.White
+    val descriptionBg = if (colors.isDark) colors.surface else Color(0xFFFDFDFF)
     val descriptionBorder = if (colors.isDark) colors.border else Color(0xFFCBD5E1)
-    val descriptionTextColor = if (colors.isDark) colors.textPrimary else Color(0xFF1E293B)
+    val descriptionTextColor = if (colors.isDark) colors.textSecondary else Color(0xFF334155)
     val hashtagColor = if (colors.isDark) Color(0xFFF472B6) else Color(0xFFDB2777)
     val copyAccent = if (colors.isDark) colors.violet else Color(0xFF6D28D9)
     val copyButtonBg = if (colors.isDark) colors.surfaceElevated else Color.White
@@ -614,7 +782,8 @@ private fun TitleBankCardItem(
 
     StudioCard(
         onClick = onEdit,
-        cornerRadius = 18.dp,
+        cornerRadius = 16.dp,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
         modifier = Modifier.testTag("title_card_${item.id}")
     ) {
         Row(
@@ -625,7 +794,7 @@ private fun TitleBankCardItem(
             FlowRow(
                 modifier = Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 StudioBadge(text = item.platform, color = platformBadgeColor)
                 StudioBadge(text = strings.statusBadgeLabel(item.status), color = statusBadgeColor)
@@ -637,8 +806,22 @@ private fun TitleBankCardItem(
                 )
             }
 
-            Row {
-                IconButton(onClick = onEdit) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onOpenFullViewer,
+                    modifier = Modifier.testTag("open_viewer_${item.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Visibility,
+                        contentDescription = strings.viewFullPackageDesc,
+                        tint = colors.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onEdit,
+                    modifier = Modifier.testTag("edit_title_${item.id}")
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Edit,
                         contentDescription = strings.edit,
@@ -646,7 +829,10 @@ private fun TitleBankCardItem(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                IconButton(onClick = onDelete) {
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.testTag("delete_title_${item.id}")
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Delete,
                         contentDescription = strings.delete,
@@ -657,20 +843,21 @@ private fun TitleBankCardItem(
             }
         }
 
-        Spacer(modifier = Modifier.height(StudioSpacing.xs))
+        Spacer(modifier = Modifier.height(4.dp))
 
-        // Restored Bold Title Typography (supports Hindi + English Unicode, natural wrapping, zero truncation)
+        // Bold Prominent Video Title (700 weight system font for crisp English, Hindi Devanagari & emoji rendering)
         Text(
             text = item.videoTitle,
-            fontFamily = PlusJakartaSansFamily,
-            fontSize = 18.sp,
-            lineHeight = 25.sp,
-            fontWeight = FontWeight.ExtraBold,
+            fontFamily = FontFamily.Default,
+            fontSize = 17.5.sp,
+            lineHeight = 24.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.15).sp,
             color = colors.textPrimary,
             modifier = Modifier.testTag("title_card_heading_${item.id}")
         )
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(3.dp))
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -690,51 +877,148 @@ private fun TitleBankCardItem(
         }
 
         if (item.alternativeTitles.isNotBlank()) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(5.dp))
             Text(
                 text = "${strings.altPrefixLabel} ${item.alternativeTitles.replace("\n", " • ")}",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.cyan,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                maxLines = if (isDescriptionExpanded) Int.MAX_VALUE else 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
-        // Restored Description Box (Crisp white in light mode / high-contrast surface in dark mode, visible rounded border, full content)
+        // Compact 3-4 line Description Preview Box (never truncates saved data; supports inline toggle & full viewer)
         if (item.description.isNotBlank()) {
-            Spacer(modifier = Modifier.height(StudioSpacing.sm))
+            Spacer(modifier = Modifier.height(8.dp))
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = descriptionBg,
-                border = BorderStroke(1.2.dp, descriptionBorder),
+                border = BorderStroke(1.dp, descriptionBorder),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .animateContentSize()
                     .testTag("title_description_box_${item.id}")
             ) {
-                Text(
-                    text = item.description,
-                    fontSize = 14.sp,
-                    lineHeight = 21.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = descriptionTextColor,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = item.description,
+                            fontFamily = FontFamily.Default,
+                            fontSize = 13.5.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = descriptionTextColor,
+                            maxLines = if (isDescriptionExpanded) Int.MAX_VALUE else 4,
+                            overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { result ->
+                                if (!isDescriptionExpanded) {
+                                    hasDescriptionOverflow = result.hasVisualOverflow
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                        if (!isDescriptionExpanded && showDescriptionControls) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .height(16.dp)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.Transparent,
+                                                descriptionBg.copy(alpha = 0.86f)
+                                            )
+                                        )
+                                    )
+                            )
+                        }
+                    }
+
+                    if (showDescriptionControls) {
+                        HorizontalDivider(
+                            color = descriptionBorder.copy(alpha = 0.65f),
+                            thickness = 0.5.dp
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(
+                                onClick = onToggleDescriptionExpand,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("toggle_desc_expand_${item.id}")
+                            ) {
+                                Icon(
+                                    imageVector = if (isDescriptionExpanded) {
+                                        Icons.Rounded.ExpandLess
+                                    } else {
+                                        Icons.Rounded.ExpandMore
+                                    },
+                                    contentDescription = null,
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (isDescriptionExpanded) strings.showLessLabel else strings.showMoreLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.primary
+                                )
+                            }
+
+                            TextButton(
+                                onClick = onOpenFullViewer,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("read_full_desc_${item.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                                    contentDescription = null,
+                                    tint = copyAccent,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = strings.readFullDescriptionLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = copyAccent
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
         if (item.hashtags.isNotBlank()) {
-            Spacer(modifier = Modifier.height(StudioSpacing.sm))
+            Spacer(modifier = Modifier.height(7.dp))
             Text(
                 text = item.hashtags,
-                fontSize = 13.5.sp,
-                lineHeight = 19.sp,
+                fontSize = 12.5.sp,
+                lineHeight = 18.sp,
                 color = hashtagColor,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = if (isDescriptionExpanded) Int.MAX_VALUE else 2,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("title_hashtags_${item.id}")
             )
         }
 
         if (item.seoTags.isNotBlank()) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(5.dp))
             Row(
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -745,22 +1029,25 @@ private fun TitleBankCardItem(
                     tint = colors.textMuted,
                     modifier = Modifier
                         .padding(top = 2.dp)
-                        .size(14.dp)
+                        .size(13.dp)
                 )
                 Text(
                     text = item.seoTags,
                     style = MaterialTheme.typography.labelSmall,
-                    color = colors.textSecondary
+                    color = colors.textSecondary,
+                    maxLines = if (isDescriptionExpanded) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("title_seotags_${item.id}")
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(StudioSpacing.md))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Restored Purple/Blue Pill Copy Buttons Row (Title, Desc, Hashtags, Tags if present, Copy All)
+        // Compact Pill Copy Buttons Row (Title, Desc, Hashtags, Tags if present, Copy All)
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             OutlinedButton(
                 onClick = onCopyTitle,
@@ -770,14 +1057,12 @@ private fun TitleBankCardItem(
                     contentColor = copyAccent
                 ),
                 border = BorderStroke(1.dp, copyButtonBorder),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 44.dp)
-                    .testTag("copy_title_${item.id}")
+                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 4.dp),
+                modifier = Modifier.testTag("copy_title_${item.id}")
             ) {
-                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(strings.titleCopyBtn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(13.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(strings.titleCopyBtn, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
             }
 
             OutlinedButton(
@@ -788,14 +1073,12 @@ private fun TitleBankCardItem(
                     contentColor = copyAccent
                 ),
                 border = BorderStroke(1.dp, copyButtonBorder),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 44.dp)
-                    .testTag("copy_desc_${item.id}")
+                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 4.dp),
+                modifier = Modifier.testTag("copy_desc_${item.id}")
             ) {
-                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(strings.descCopyBtn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(13.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(strings.descCopyBtn, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
             }
 
             OutlinedButton(
@@ -806,14 +1089,12 @@ private fun TitleBankCardItem(
                     contentColor = copyAccent
                 ),
                 border = BorderStroke(1.dp, copyButtonBorder),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 44.dp)
-                    .testTag("copy_hashtags_${item.id}")
+                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 4.dp),
+                modifier = Modifier.testTag("copy_hashtags_${item.id}")
             ) {
-                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(strings.hashtagsCopyBtn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(13.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(strings.hashtagsCopyBtn, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
             }
 
             if (item.seoTags.isNotBlank()) {
@@ -825,14 +1106,12 @@ private fun TitleBankCardItem(
                         contentColor = copyAccent
                     ),
                     border = BorderStroke(1.dp, copyButtonBorder),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 44.dp)
-                        .testTag("copy_tags_${item.id}")
+                    contentPadding = PaddingValues(horizontal = 11.dp, vertical = 4.dp),
+                    modifier = Modifier.testTag("copy_tags_${item.id}")
                 ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(strings.tagsCopyBtn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(13.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(strings.tagsCopyBtn, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -843,14 +1122,12 @@ private fun TitleBankCardItem(
                     containerColor = copyAccent,
                     contentColor = Color.White
                 ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 44.dp)
-                    .testTag("copy_all_${item.id}")
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                modifier = Modifier.testTag("copy_all_${item.id}")
             ) {
-                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(strings.copyAllBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(13.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(strings.copyAllBtn, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
             }
         }
 

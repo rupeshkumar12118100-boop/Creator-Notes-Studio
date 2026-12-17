@@ -247,6 +247,18 @@ interface StudioStrings {
     val clipLabelHashtags: String
     val clipLabelSeoTags: String
     val clipLabelFullPackage: String
+    val showMoreLabel: String
+    val showLessLabel: String
+    val readFullDescriptionLabel: String
+    val fullDescriptionViewerTitle: String
+    val closeLabel: String
+    val copyDescriptionFullBtn: String
+    val collapseFiltersLabel: String
+    val expandFiltersLabel: String
+    val collapseFiltersDesc: String
+    val expandFiltersDesc: String
+    val viewFullPackageDesc: String
+    fun collapsedFilterSummary(shownCount: Int, platformLabel: String): String
 
     // Title Bank Dialogs & Custom Platform Management
     val saveTitleDescDialogTitle: String

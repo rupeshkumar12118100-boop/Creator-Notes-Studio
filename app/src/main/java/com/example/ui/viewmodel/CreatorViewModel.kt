@@ -183,6 +183,21 @@ class CreatorViewModel(application: Application) : AndroidViewModel(application)
         emitFeedback(currentStrings.feedbackGoalsUpdated)
     }
 
+    private val _titleBankTopCollapsed = MutableStateFlow(
+        studioPrefs.getBoolean("title_bank_top_collapsed", false)
+    )
+    val titleBankTopCollapsed: StateFlow<Boolean> = _titleBankTopCollapsed.asStateFlow()
+
+    fun setTitleBankTopCollapsed(collapsed: Boolean) {
+        if (_titleBankTopCollapsed.value == collapsed) return
+        _titleBankTopCollapsed.value = collapsed
+        studioPrefs.edit().putBoolean("title_bank_top_collapsed", collapsed).apply()
+    }
+
+    fun toggleTitleBankTopCollapsed() {
+        setTitleBankTopCollapsed(!_titleBankTopCollapsed.value)
+    }
+
     // Operation state & feedback events
     private val _uiFeedback = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val uiFeedback: SharedFlow<String> = _uiFeedback.asSharedFlow()
